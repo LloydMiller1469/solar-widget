@@ -1,0 +1,19 @@
+<resources>
+    <color name="bg_solid">#FF1B1F24</color>
+    <color name="bg">#F21B1F24</color>
+    <color name="text">#FFFFFFFF</color>
+    <color name="muted">#B3FFFFFF</color>
+    <color name="solar">#FFFFC23D</color>
+    <color name="battery">#FF4CD08A</color>
+    <color name="home">#FF6FB7FF</color>
+    <color name="grid">#FFC7A6FF</color>
+    <color name="accent">#FFFFA726</color>
+    <color name="icon_bg">#FF134E2D</color>
+    <color name="chart_solar">#FFC68A00</color>
+    <color name="chart_home">#FF3B6FB6</color>
+    <color name="chart_battery">#FF2E8B57</color>
+    <color name="chart_grid">#FF8E6BBF</color>
+    <color name="chart_export">#FF00897B</color>
+    <color name="chart_discharge">#FF7CB342</color>
+    <color name="chart_other">#FF78909C</color>
+</resources>

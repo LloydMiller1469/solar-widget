@@ -1,0 +1,9 @@
+<resources>
+    <color name="chart_solar">#FFFFC23D</color>
+    <color name="chart_home">#FF8AB4F8</color>
+    <color name="chart_battery">#FF4CD08A</color>
+    <color name="chart_grid">#FFC7A6FF</color>
+    <color name="chart_export">#FF4DD0C4</color>
+    <color name="chart_discharge">#FFC5E1A5</color>
+    <color name="chart_other">#FFB0BEC5</color>
+</resources>

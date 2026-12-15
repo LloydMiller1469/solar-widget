@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Opens the app on the emulator, taps every tab, fails on any crash, prints screenshots as base64.
+APK=app/build/outputs/apk/release/app-release.apk
+PKG=com.solarwidget.sunsynk
+adb install -r "$APK"
+adb logcat -c
+FAIL=0
+
+crashed() {
+  if adb logcat -d | grep -q "FATAL EXCEPTION"; then
+    echo "::error::The app crashed ($1)"
+    adb logcat -d | grep -A 40 "FATAL EXCEPTION"
+    return 0
+  fi
+  return 1
+}
+
+shot() {
+  adb exec-out screencap -p > "shot_$1.png"
+  echo "SCREENSHOT_${1}_START"
+  base64 -w0 "shot_$1.png"
+  echo
+  echo "SCREENSHOT_${1}_END"
+}
+
+# 1. Normal launch (signed out -> sign-in screen)
+adb shell am start -W -n $PKG/.MainActivity
+sleep 8
+crashed "launch" && FAIL=1
+shot signin
+
+# 2. Launch in test mode so the tabs are visible, then tap each one
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/.MainActivity --ez smokeTest true
+sleep 6
+crashed "home" && FAIL=1
+for TAB in History Widgets Settings Home; do
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null
+  adb pull /sdcard/ui.xml ui.xml >/dev/null
+  XY=$(python3 - "$TAB" <<'PY'
+import re, sys
+tab = sys.argv[1]
+xml = open("ui.xml", encoding="utf-8").read()
+for m in re.finditer(r'<node [^>]*>', xml):
+    n = m.group(0)
+    if f'text="{tab}"' in n or f'content-desc="{tab}"' in n:
+        b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
+        if b:
+            x1, y1, x2, y2 = map(int, b.groups())
+            print((x1 + x2) // 2, (y1 + y2) // 2)
+            break
+PY
+)
+  if [ -z "$XY" ]; then echo "::error::Couldn't find the $TAB tab"; FAIL=1; continue; fi
+  adb shell input tap $XY
+  sleep 5
+  crashed "$TAB tab" && { FAIL=1; break; }
+  shot "$TAB"
+done
+exit $FAIL

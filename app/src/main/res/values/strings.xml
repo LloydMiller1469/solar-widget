@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">Solar Widget</string>
+    <string name="widget_classic">Solar – classic</string>
+    <string name="widget_ring">Solar – battery ring</string>
+    <string name="widget_flow">Solar – energy flow</string>
+    <string name="widget_big">Solar – big battery</string>
+    <string name="widget_strip">Solar – strip</string>
+    <string name="widget_dot">Solar – battery dot</string>
+    <string name="desc_classic">Battery, solar, home and grid at a glance</string>
+    <string name="desc_ring">Battery ring with solar, home and grid</string>
+    <string name="desc_flow">Where your power is flowing right now</string>
+    <string name="desc_big">Big battery percentage with solar and home</string>
+    <string name="desc_strip">Battery and solar in one slim line</string>
+    <string name="desc_dot">Just the battery percentage</string>
+</resources>

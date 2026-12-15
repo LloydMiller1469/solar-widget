@@ -1,0 +1,160 @@
+package com.solarwidget.sunsynk
+
+import android.animation.ValueAnimator
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.DashPathEffect
+import android.graphics.Paint
+import android.graphics.drawable.Drawable
+import android.util.AttributeSet
+import android.view.View
+import android.view.animation.LinearInterpolator
+import androidx.core.content.ContextCompat
+import com.google.android.material.color.MaterialColors
+import kotlin.math.abs
+
+/** Live power flow: solar, battery, grid and home around the inverter, with dots moving the way power goes. */
+class FlowView(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
+    private val dp = resources.displayMetrics.density
+    private val sp = resources.displayMetrics.scaledDensity
+
+    private var snap: Snapshot? = null
+    private var gridUp: Boolean? = null
+    private var phase = 0f
+
+    private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 3 * dp; strokeCap = Paint.Cap.ROUND }
+    private val idlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        strokeWidth = 2 * dp; style = Paint.Style.STROKE
+        pathEffect = DashPathEffect(floatArrayOf(5 * dp, 5 * dp), 0f)
+    }
+    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val nodePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val hubPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3 * dp }
+    private val hubFill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 16 * sp; isFakeBoldText = true }
+    private val captionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 12 * sp }
+
+    private fun attr(a: Int) = MaterialColors.getColor(this, a)
+
+    private val cSolar = context.getColor(R.color.chart_solar)
+    private val cBatt = context.getColor(R.color.chart_battery)
+    private val cGrid = context.getColor(R.color.chart_grid)
+    private val cHome = context.getColor(R.color.chart_home)
+
+    private val solarBg = attr(com.google.android.material.R.attr.colorTertiaryContainer)
+    private val solarFg = attr(com.google.android.material.R.attr.colorOnTertiaryContainer)
+    private val battBg = attr(com.google.android.material.R.attr.colorPrimaryContainer)
+    private val battFg = attr(com.google.android.material.R.attr.colorOnPrimaryContainer)
+    private val gridBg = attr(com.google.android.material.R.attr.colorSurfaceContainerHighest)
+    private val gridFg = attr(com.google.android.material.R.attr.colorOnSurfaceVariant)
+    private val homeBg = attr(com.google.android.material.R.attr.colorSecondaryContainer)
+    private val homeFg = attr(com.google.android.material.R.attr.colorOnSecondaryContainer)
+
+    private val icSun = icon(R.drawable.ic_sun)
+    private val icBatt = icon(R.drawable.ic_battery)
+    private val icGrid = icon(R.drawable.ic_grid)
+    private val icHome = icon(R.drawable.ic_home)
+
+    private fun icon(res: Int): Drawable = ContextCompat.getDrawable(context, res)!!.mutate()
+
+    private val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 1600
+        repeatCount = ValueAnimator.INFINITE
+        interpolator = LinearInterpolator()
+        addUpdateListener { phase = it.animatedValue as Float; invalidate() }
+    }
+
+    init {
+        val onSurface = attr(com.google.android.material.R.attr.colorOnSurface)
+        hubPaint.color = onSurface
+        hubFill.color = attr(com.google.android.material.R.attr.colorSurfaceContainer)
+        valuePaint.color = onSurface
+        captionPaint.color = gridFg
+        idlePaint.color = attr(com.google.android.material.R.attr.colorOutlineVariant)
+    }
+
+    fun set(s: Snapshot?, grid: Boolean?) { snap = s; gridUp = grid; invalidate() }
+
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); animator.start() }
+    override fun onDetachedFromWindow() { animator.cancel(); super.onDetachedFromWindow() }
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (isVisible) { if (!animator.isStarted) animator.start() } else animator.cancel()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val s = snap
+        val w = width.toFloat(); val h = height.toFloat()
+        val cx = w / 2; val cy = h / 2
+        val r = 24 * dp
+        val solar = cx to (r + 4 * dp)
+        val batt = cx to (h - r - 4 * dp)
+        val grid = (r + 8 * dp) to cy
+        val home = (w - r - 8 * dp) to cy
+        val hubR = 12 * dp
+
+        val solarOn = s != null && s.pvW > 5
+        val homeOn = s != null && s.loadW > 5
+        val charging = s != null && s.charging && abs(s.battW) > 5
+        val discharging = s != null && s.discharging && abs(s.battW) > 5
+        val importing = s != null && s.importing && abs(s.gridW) > 5
+        val exporting = s != null && s.exporting && abs(s.gridW) > 5
+
+        // Lines between each node's edge and the hub's edge; "out" = from node to hub.
+        fun line(n: Pair<Float, Float>, color: Int, active: Boolean, out: Boolean) {
+            val dx = cx - n.first; val dy = cy - n.second
+            val len = kotlin.math.hypot(dx, dy)
+            val ux = dx / len; val uy = dy / len
+            val sx = n.first + ux * r; val sy = n.second + uy * r
+            val ex = cx - ux * hubR; val ey = cy - uy * hubR
+            if (!active) { canvas.drawLine(sx, sy, ex, ey, idlePaint); return }
+            linePaint.color = color; linePaint.alpha = 80
+            canvas.drawLine(sx, sy, ex, ey, linePaint)
+            dotPaint.color = color
+            for (k in 0..1) {
+                val t = (phase + k * 0.5f) % 1f
+                val f = if (out) t else 1f - t
+                val alpha = (minOf(t, 1f - t) * 6f).coerceIn(0f, 1f)
+                dotPaint.alpha = (alpha * 255).toInt()
+                canvas.drawCircle(sx + (ex - sx) * f, sy + (ey - sy) * f, 4 * dp, dotPaint)
+            }
+        }
+        line(solar, cSolar, solarOn, true)
+        line(batt, cBatt, charging || discharging, discharging)
+        line(grid, cGrid, importing || exporting, importing)
+        line(home, cHome, homeOn, false)
+
+        canvas.drawCircle(cx, cy, hubR, hubFill)
+        canvas.drawCircle(cx, cy, hubR, hubPaint)
+
+        fun node(n: Pair<Float, Float>, bg: Int, fg: Int, d: Drawable) {
+            nodePaint.color = bg
+            canvas.drawCircle(n.first, n.second, r, nodePaint)
+            val i = (11 * dp).toInt()
+            d.setBounds((n.first - i).toInt(), (n.second - i).toInt(), (n.first + i).toInt(), (n.second + i).toInt())
+            d.setTint(fg)
+            d.draw(canvas)
+        }
+        node(solar, solarBg, solarFg, icSun)
+        node(batt, battBg, battFg, icBatt)
+        node(grid, gridBg, gridFg, icGrid)
+        node(home, homeBg, homeFg, icHome)
+
+        // Labels: solar and battery to the right of their nodes; grid and home underneath.
+        fun label(x: Float, y: Float, value: String, caption: String, centred: Boolean) {
+            val vx = if (centred) x - valuePaint.measureText(value) / 2 else x
+            val cx2 = if (centred) x - captionPaint.measureText(caption) / 2 else x
+            canvas.drawText(value, vx, y, valuePaint)
+            canvas.drawText(caption, cx2, y + 16 * dp, captionPaint)
+        }
+        val lx = cx + r + 10 * dp
+        label(lx, solar.second - 2 * dp, s?.let { Snapshot.power(it.pvW) } ?: "--", "Solar", false)
+        label(lx, batt.second - 2 * dp,
+            s?.let { if (abs(it.battW) > 5) it.batteryShort else it.socText } ?: "--",
+            when { charging -> "Charging"; discharging -> "Discharging"; else -> "Battery" }, false)
+        val ly = cy + r + 20 * dp
+        label(grid.first, ly, s?.let { Snapshot.power(it.gridW) } ?: "--",
+            when { gridUp == false -> "Grid off"; importing -> "Importing"; exporting -> "Exporting"; else -> "Grid" }, true)
+        label(home.first, ly, s?.let { Snapshot.power(it.loadW) } ?: "--", "Home", true)
+    }
+}

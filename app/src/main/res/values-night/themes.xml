@@ -1,0 +1,15 @@
+<resources>
+    <style name="Theme.SolarWidget" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#FFB1D18A</item>
+        <item name="colorOnPrimary">#FF1F3701</item>
+        <item name="colorPrimaryContainer">#FF354E16</item>
+        <item name="colorOnPrimaryContainer">#FFCDEDA3</item>
+        <item name="colorSecondaryContainer">#FF404A33</item>
+        <item name="colorOnSecondaryContainer">#FFDCE7C8</item>
+        <item name="colorTertiaryContainer">#FF1F4E4B</item>
+        <item name="colorOnTertiaryContainer">#FFBCECE7</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

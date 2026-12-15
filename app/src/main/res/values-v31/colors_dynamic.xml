@@ -1,0 +1,15 @@
+<resources>
+    <!-- Material You: colours Android derives from the wallpaper (light) -->
+    <color name="dyn_surface">@android:color/system_neutral1_50</color>
+    <color name="dyn_on_surface">@android:color/system_neutral1_900</color>
+    <color name="dyn_on_surface_variant">@android:color/system_neutral2_700</color>
+    <color name="dyn_primary">@android:color/system_accent1_600</color>
+    <color name="dyn_track">@android:color/system_accent1_100</color>
+    <color name="dyn_solar">@android:color/system_accent3_600</color>
+    <color name="dyn_home">@android:color/system_accent2_600</color>
+    <color name="dyn_grid">@android:color/system_neutral2_500</color>
+    <color name="dyn_solar_c">@android:color/system_accent3_100</color>
+    <color name="dyn_home_c">@android:color/system_accent2_100</color>
+    <color name="dyn_grid_c">@android:color/system_neutral2_100</color>
+    <color name="dyn_batt_c">@android:color/system_accent1_100</color>
+</resources>

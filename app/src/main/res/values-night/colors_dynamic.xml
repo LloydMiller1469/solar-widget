@@ -1,0 +1,14 @@
+<resources>
+    <color name="dyn_surface">#FF1E201A</color>
+    <color name="dyn_on_surface">#FFE2E3D8</color>
+    <color name="dyn_on_surface_variant">#FFC5C8BA</color>
+    <color name="dyn_primary">#FFB1D18A</color>
+    <color name="dyn_track">#FF354E16</color>
+    <color name="dyn_solar">#FFA0D0CB</color>
+    <color name="dyn_home">#FFBFCBAD</color>
+    <color name="dyn_grid">#FF8F9285</color>
+    <color name="dyn_solar_c">#FF1F4E4B</color>
+    <color name="dyn_home_c">#FF404A33</color>
+    <color name="dyn_grid_c">#FF44483D</color>
+    <color name="dyn_batt_c">#FF354E16</color>
+</resources>

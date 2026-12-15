@@ -1,0 +1,85 @@
+package com.solarwidget.sunsynk
+
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/** Plain-language summaries built from one reading. */
+object Insights {
+
+    /** "Full by about 15:35" while charging, "About 7 h left at current use" while discharging. */
+    fun estimate(s: Snapshot, batteryKwh: Float): String? {
+        if (s.soc.isNaN() || abs(s.battW) < 50) return null
+        if (batteryKwh <= 0f) return "Add your battery size in Settings for a time estimate"
+        val kw = abs(s.battW) / 1000.0
+        return when {
+            s.charging -> {
+                if (s.soc >= 99) return "Battery is full"
+                val hours = batteryKwh * (100 - s.soc) / 100.0 / kw
+                if (hours > 24) "Charging slowly"
+                else {
+                    val at = LocalTime.now().plusMinutes((hours * 60).toLong())
+                    val rounded = at.withMinute(at.minute / 5 * 5)
+                    "Full by about " + rounded.format(DateTimeFormatter.ofPattern("HH:mm"))
+                }
+            }
+            s.discharging -> "About ${duration(batteryKwh * s.soc / 100.0 / kw)} left at current use"
+            else -> null
+        }
+    }
+
+    fun duration(hours: Double): String {
+        val mins = (hours * 60).roundToInt().coerceAtLeast(1)
+        return when {
+            mins >= 99 * 60 -> "99+ h"
+            mins >= 120 -> "${mins / 60} h"
+            mins >= 60 -> "${mins / 60} h ${mins % 60} min"
+            else -> "$mins min"
+        }
+    }
+
+    /** "Running on solar and charging the battery." with the source words coloured. */
+    fun sentence(s: Snapshot, gridUp: Boolean?, solar: Int, battery: Int, grid: Int): CharSequence {
+        val out = SpannableStringBuilder()
+        fun add(text: String, color: Int? = null) {
+            val start = out.length
+            out.append(text)
+            if (color != null) {
+                out.setSpan(ForegroundColorSpan(color), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                out.setSpan(StyleSpan(android.graphics.Typeface.BOLD), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
+        if (gridUp == false) { add("Grid is off", grid); add(". ") }
+
+        val sources = ArrayList<Pair<String, Int>>()
+        if (s.pvW > 50) sources.add("solar" to solar)
+        if (s.discharging && abs(s.battW) > 50) sources.add("the battery" to battery)
+        if (s.importing && abs(s.gridW) > 50) sources.add("the grid" to grid)
+        val extras = ArrayList<Pair<String, Int>>()
+        if (s.charging && abs(s.battW) > 50) extras.add("charging the battery" to battery)
+        if (s.exporting && abs(s.gridW) > 50) extras.add("sending power to the grid" to grid)
+
+        if (sources.isEmpty() && extras.isEmpty()) { add("Everything is quiet right now."); return out }
+        val parts = ArrayList<Pair<String, Int?>>()
+        if (sources.isNotEmpty()) {
+            parts.add("Running on " to null)
+            sources.forEachIndexed { i, (w, c) ->
+                if (i > 0) parts.add((if (i == sources.lastIndex) " and " else ", ") to null)
+                parts.add(w to c)
+            }
+        }
+        extras.forEachIndexed { i, (w, c) ->
+            val first = sources.isEmpty() && i == 0
+            if (!first) parts.add((if (i == extras.lastIndex) " and " else ", ") to null)
+            parts.add((if (first) w.replaceFirstChar { it.uppercase() } else w) to c)
+        }
+        parts.forEach { (t, c) -> add(t, c) }
+        add(".")
+        return out
+    }
+}

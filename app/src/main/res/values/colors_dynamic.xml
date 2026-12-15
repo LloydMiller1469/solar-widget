@@ -1,0 +1,15 @@
+<resources>
+    <!-- Fallback for "Dynamic" on phones older than Android 12 (light) -->
+    <color name="dyn_surface">#FFEEF0E3</color>
+    <color name="dyn_on_surface">#FF1A1C16</color>
+    <color name="dyn_on_surface_variant">#FF44483D</color>
+    <color name="dyn_primary">#FF4C662B</color>
+    <color name="dyn_track">#FFCDEDA3</color>
+    <color name="dyn_solar">#FF386663</color>
+    <color name="dyn_home">#FF586249</color>
+    <color name="dyn_grid">#FF75796C</color>
+    <color name="dyn_solar_c">#FFBCECE7</color>
+    <color name="dyn_home_c">#FFDCE7C8</color>
+    <color name="dyn_grid_c">#FFE2E3D8</color>
+    <color name="dyn_batt_c">#FFCDEDA3</color>
+</resources>

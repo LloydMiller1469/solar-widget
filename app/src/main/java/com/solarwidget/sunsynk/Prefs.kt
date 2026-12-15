@@ -1,0 +1,133 @@
+package com.solarwidget.sunsynk
+
+import android.content.Context
+import androidx.core.content.edit
+
+/** Everything the app remembers: login, chosen system, cached reading. */
+class Prefs(context: Context) {
+    private val sp = context.applicationContext.getSharedPreferences("solarwidget", Context.MODE_PRIVATE)
+
+    var username: String
+        get() = sp.getString("username", "").orEmpty()
+        set(v) = sp.edit { putString("username", v) }
+
+    var password: String?
+        get() = sp.getString("password_enc", null)?.let { SecureStore.decrypt(it) }
+        set(v) = sp.edit {
+            if (v == null) remove("password_enc") else putString("password_enc", SecureStore.encrypt(v))
+        }
+
+    var server: Server
+        get() = Server.fromName(sp.getString("server", null))
+        set(v) = sp.edit { putString("server", v.name) }
+
+    /** Minutes between background refreshes (Android's minimum is 15). */
+    var intervalMinutes: Int
+        get() = sp.getInt("interval", 15)
+        set(v) = sp.edit { putInt("interval", v) }
+
+    var widgetTheme: WidgetTheme
+        get() = WidgetTheme.fromName(sp.getString("widgetTheme", null))
+        set(v) = sp.edit { putString("widgetTheme", v.name) }
+
+    var plantId: Long
+        get() = sp.getLong("plantId", 0L)
+        set(v) = sp.edit { putLong("plantId", v) }
+
+    var plantName: String
+        get() = sp.getString("plantName", "").orEmpty()
+        set(v) = sp.edit { putString("plantName", v) }
+
+    var token: Token?
+        get() {
+            val t = sp.getString("token", null) ?: return null
+            val exp = sp.getLong("tokenExp", 0L)
+            return if (System.currentTimeMillis() < exp) Token(t, exp) else null
+        }
+        set(v) = sp.edit {
+            if (v == null) { remove("token"); remove("tokenExp") }
+            else { putString("token", v.accessToken); putLong("tokenExp", v.expiresAtMillis) }
+        }
+
+    var snapshot: Snapshot?
+        get() = Snapshot.fromJson(sp.getString("snapshot", null))
+        set(v) = sp.edit { if (v == null) remove("snapshot") else putString("snapshot", v.toJson()) }
+
+    var lastError: String?
+        get() = sp.getString("lastError", null)
+        set(v) = sp.edit { if (v == null) remove("lastError") else putString("lastError", v) }
+
+    var refreshing: Boolean
+        get() = sp.getBoolean("refreshing", false)
+        set(v) = sp.edit { putBoolean("refreshing", v) }
+
+    // ---- Battery size (kWh): typed in by the user, or read from Sunsynk ----
+    var batteryKwhManual: Float
+        get() = sp.getFloat("battManual", 0f)
+        set(v) = sp.edit { putFloat("battManual", v) }
+    var batteryKwhAuto: Float
+        get() = sp.getFloat("battAuto", 0f)
+        set(v) = sp.edit { putFloat("battAuto", v) }
+    var batteryAutoAt: Long
+        get() = sp.getLong("battAutoAt", 0L)
+        set(v) = sp.edit { putLong("battAutoAt", v) }
+    val batteryKwh: Float get() = if (batteryKwhManual > 0f) batteryKwhManual else batteryKwhAuto
+
+    var inverterSn: String
+        get() = sp.getString("inverterSn", "").orEmpty()
+        set(v) = sp.edit { putString("inverterSn", v) }
+
+    /** Grid status from the last check: true on, false off, null unknown. */
+    var gridUp: Boolean?
+        get() = if (sp.contains("gridUp")) sp.getBoolean("gridUp", true) else null
+        set(v) = sp.edit { if (v == null) remove("gridUp") else putBoolean("gridUp", v) }
+
+    // ---- Alerts: switches ----
+    var alertLow: Boolean
+        get() = sp.getBoolean("alertLow", false)
+        set(v) = sp.edit { putBoolean("alertLow", v) }
+    var alertLowLevel: Int
+        get() = sp.getInt("alertLowLevel", 20)
+        set(v) = sp.edit { putInt("alertLowLevel", v) }
+    var alertGridOff: Boolean
+        get() = sp.getBoolean("alertGridOff", false)
+        set(v) = sp.edit { putBoolean("alertGridOff", v) }
+    var alertGridBack: Boolean
+        get() = sp.getBoolean("alertGridBack", false)
+        set(v) = sp.edit { putBoolean("alertGridBack", v) }
+    var alertOffline: Boolean
+        get() = sp.getBoolean("alertOffline", false)
+        set(v) = sp.edit { putBoolean("alertOffline", v) }
+    var alertSummary: Boolean
+        get() = sp.getBoolean("alertSummary", false)
+        set(v) = sp.edit { putBoolean("alertSummary", v) }
+
+    // ---- Alerts: what has already been sent ----
+    var lowSent: Boolean
+        get() = sp.getBoolean("lowSent", false)
+        set(v) = sp.edit { putBoolean("lowSent", v) }
+    var gridOffSince: Long
+        get() = sp.getLong("gridOffSince", 0L)
+        set(v) = sp.edit { putLong("gridOffSince", v) }
+    var offlineSent: Boolean
+        get() = sp.getBoolean("offlineSent", false)
+        set(v) = sp.edit { putBoolean("offlineSent", v) }
+    var solarSeenDate: String
+        get() = sp.getString("solarSeenDate", "").orEmpty()
+        set(v) = sp.edit { putString("solarSeenDate", v) }
+    var summaryDate: String
+        get() = sp.getString("summaryDate", "").orEmpty()
+        set(v) = sp.edit { putString("summaryDate", v) }
+
+    val anyAlert: Boolean get() = alertLow || alertGridOff || alertGridBack || alertOffline || alertSummary
+
+    /** Forget everything tied to the current system (used when switching systems). */
+    fun clearSystem() = sp.edit {
+        for (k in listOf("snapshot", "inverterSn", "gridUp", "battAuto", "battAutoAt", "lowSent", "gridOffSince",
+            "offlineSent", "solarSeenDate", "summaryDate", "lastError")) remove(k)
+    }
+
+    val isSignedIn: Boolean get() = username.isNotBlank() && sp.contains("password_enc")
+
+    fun clear() = sp.edit { this.clear() }
+}
