@@ -1,7 +1,8 @@
 # Solar Widget for Sunsynk
 
-An Android app and set of home-screen widgets for Sunsynk solar systems. It shows your
-battery, solar, home and grid power at a glance, with history charts and alerts.
+Your Sunsynk solar system on your Android home screen. Sign in with your Sunsynk Connect or
+Sunsynk Saver account, and Solar Widget shows what your system is doing at a glance, without
+opening the official app: battery, solar, home and grid power, history charts and alerts.
 
 > **Unofficial.** This app is not made by, endorsed by or affiliated with Sunsynk.
 > It reads the same cloud data as the Sunsynk Connect and Sunsynk Saver apps, using
@@ -22,19 +23,37 @@ The app tells you on its Home screen when a newer version is available.
 
 ## What it does
 
-**App**
-- Home: a plain-language status ("Running on solar and charging the battery"), battery level
-  with a time estimate ("Full by about 15:35"), a live animated power flow, and today's totals.
-- History: 5-minute power curves for any day, battery level, and daily, monthly and yearly energy bars.
-- Systems: switch between the systems on your Sunsynk account.
-- Alerts (each optional): battery low, grid power off, grid power back, inverter not reporting,
-  and a daily summary after sunset.
-- Material You colours that follow your wallpaper.
+![The app: Home, History, Widgets, Settings and alerts](docs/app-screens.png)
 
-**Widgets** (add from the app's Widgets tab, or long-press your home screen → Widgets)
-- Classic and Battery ring (4 × 2), Energy flow (4 × 3), Big battery (2 × 2), Strip (2 × 1), Battery dot (1 × 1).
-- Colours: Dynamic (from your wallpaper), Match phone, Light or Dark.
-- Refresh every 15, 30 or 60 minutes, or tap ↻.
+**Home screen widgets**
+- Six styles: Classic and Battery ring (4 × 2), Energy flow (4 × 3), Big battery (2 × 2), Strip (2 × 1) and Battery dot (1 × 1)
+- Battery level, solar, home use and grid power, plus today's solar total
+- Colours that match your wallpaper (Android 12+), follow your phone's light or dark mode, or stay always light or always dark
+- Update every 15, 30 or 60 minutes, or tap ↻ to refresh straight away
+
+![All six widgets in each colour option](docs/widgets.png)
+
+**The app**
+- **Home:** a plain-English summary like "Running on solar and charging the battery". Your battery level comes with a time estimate, such as "Full by about 15:35" or "About 7 h left". A live diagram shows power moving between solar, battery, home and grid, and today's totals show how much of your power came from the sun.
+- **History:** 5-minute charts of any day's solar, home, battery and grid power, plus battery level through the day. Monthly, yearly and all-time energy totals are shown as bar charts. Touch any chart to see exact values.
+- **Systems:** switch between the solar systems on your Sunsynk account.
+- **Widgets:** add any widget style to your home screen with one tap.
+
+**Alerts** (each one optional)
+- Battery low, at a level you choose
+- Grid power off, with an estimate of how long your battery will last
+- Grid power back
+- Inverter not reporting
+- A daily summary after sunset
+
+Alerts are checked each time the widgets update, so one can arrive up to one update interval after the change.
+
+**Good to know**
+- Free, with no ads and no tracking.
+- The app tells you on its Home screen when an update is available.
+- Needs Android 8 or newer.
+
+Screens and widgets above use example readings.
 
 ## Privacy
 
