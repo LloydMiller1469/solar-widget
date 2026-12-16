@@ -108,7 +108,8 @@ class MainActivity : AppCompatActivity() {
             val start = LocalDate.now().plusDays(day.toLong()).atStartOfDay(zone).toInstant().toEpochMilli()
             for (q in 1..96) {
                 val h = q / 4f
-                var kw = if (h in 5.9f..19.1f) (4.4f * Math.pow(kotlin.math.sin((h - 5.9f) / 13.2f * Math.PI.toFloat()).toDouble(), 1.3).toFloat()) else 0f
+                val sine = kotlin.math.sin((h - 5.9f) / 13.2f * Math.PI.toFloat()).coerceAtLeast(0f)
+                var kw = if (h in 5.9f..19.1f) 4.4f * Math.pow(sine.toDouble(), 1.3).toFloat() else 0f
                 if (day == 1) kw *= 1f - 0.55f * ((h - 11.5f) / 2f).coerceIn(0f, 1f)
                 pts.add(FcPoint(start + q * 15 * 60_000L, kw, kw / 4f))
             }
