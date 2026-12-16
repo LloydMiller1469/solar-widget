@@ -73,6 +73,14 @@ jobs:
           disable-animations: true
           script: bash scripts/smoke.sh
 
+      - name: Keep test screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shot_*.png
+          if-no-files-found: ignore
+
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
