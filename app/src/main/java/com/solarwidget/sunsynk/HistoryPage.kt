@@ -37,7 +37,9 @@ class HistoryPage(private val activity: AppCompatActivity, root: View) {
 
     private var date = HistoryDate(Period.DAY, LocalDate.now())
     private var data: List<HistSeries> = emptyList()
-    private val hidden = HashSet<String>()
+    private val prefs = Prefs(activity)
+    // Lines the user has switched off; remembered between visits.
+    private val hidden = HashSet<String>(prefs.hiddenSeries)
     private var job: Job? = null
     private var loadedOnce = false
 
@@ -159,28 +161,44 @@ class HistoryPage(private val activity: AppCompatActivity, root: View) {
 
     private fun buildLegend(series: List<HistSeries>) {
         legend.removeAllViews()
+        val dp = activity.resources.displayMetrics.density
         for (s in series) {
+            val color = activity.getColor(s.role.colorRes)
             val chip = Chip(activity).apply {
                 text = Energy.title(s)
                 isCheckable = true
                 isChecked = s.label !in hidden
-                chipIcon = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(activity.getColor(s.role.colorRes))
-                    setSize(24, 24)
-                }
                 isChipIconVisible = true
                 isCheckedIconVisible = false
-                chipStrokeWidth = 0f
                 chipBackgroundColor = ColorStateList(
                     arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
                     intArrayOf(
                         MaterialColors.getColor(this, com.google.android.material.R.attr.colorSecondaryContainer),
-                        MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceContainerHighest)
+                        android.graphics.Color.TRANSPARENT
                     )
                 )
+                chipStrokeColor = ColorStateList.valueOf(
+                    MaterialColors.getColor(this, com.google.android.material.R.attr.colorOutlineVariant))
+                contentDescription = "${Energy.title(s)} line"
+                // Shown: filled dot. Hidden: hollow dot, outline, muted and struck-through text.
+                fun style(on: Boolean) {
+                    chipIcon = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        if (on) setColor(color) else { setColor(android.graphics.Color.TRANSPARENT); setStroke((2 * dp).toInt(), color) }
+                        setSize((12 * dp).toInt(), (12 * dp).toInt())
+                    }
+                    chipStrokeWidth = if (on) 0f else dp
+                    setTextColor(MaterialColors.getColor(this, if (on) com.google.android.material.R.attr.colorOnSurface
+                        else com.google.android.material.R.attr.colorOnSurfaceVariant))
+                    paintFlags = if (on) paintFlags and android.graphics.Paint.STRIKE_THRU_TEXT_FLAG.inv()
+                        else paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG
+                    androidx.core.view.ViewCompat.setStateDescription(this, if (on) "shown" else "hidden")
+                }
+                style(isChecked)
                 setOnCheckedChangeListener { _, checked ->
                     if (checked) hidden.remove(s.label) else hidden.add(s.label)
+                    prefs.hiddenSeries = hidden
+                    style(checked)
                     renderChartOnly()
                 }
             }

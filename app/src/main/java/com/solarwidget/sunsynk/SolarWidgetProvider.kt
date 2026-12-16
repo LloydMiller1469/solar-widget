@@ -87,25 +87,36 @@ object Widgets {
         }
     }
 
+    /** Readings older than this are shown dimmed with a warning. */
+    private const val STALE_MS = 30 * 60_000L
+
     fun build(context: Context, kind: WidgetKind): RemoteViews {
         val prefs = Prefs(context)
         val v = RemoteViews(context.packageName, kind.layout)
         val t = Tinter(v, Themes.resolve(context, prefs.widgetTheme))
         val snap = prefs.snapshot
 
+        // When the inverter last reported: its own timestamp if we have one, otherwise when we fetched.
+        val readAt = snap?.let { s -> prefs.lastReadingAt.takeIf { it in 1..s.fetchedAt } ?: s.fetchedAt } ?: 0L
+        val stale = snap != null && !prefs.refreshing && System.currentTimeMillis() - readAt > STALE_MS
+        val soc = snap?.soc ?: Double.NaN
+        val low = prefs.alertLowLevel
+        val battColor: (Pal) -> Int = { p -> if (stale) p.line else Themes.level(p, soc, low) }
+        val valueColor: (Pal) -> Int = { p -> if (stale) p.onSurfaceVariant else p.onSurface }
+
         // ---- Colours ----
         t.tint(R.id.bg) { it.surface }
         t.tint(R.id.barTrack) { it.track }
         t.tint(R.id.ringTrack) { it.track }
         t.tint(R.id.divider) { it.track }
-        t.tint(R.id.socBar) { it.primary }
-        t.tint(R.id.socRing) { it.primary }
-        t.tint(R.id.battIcon) { it.primary }
+        t.tint(R.id.socBar, battColor)
+        t.tint(R.id.socRing, battColor)
+        t.tint(R.id.battIcon, battColor)
         t.tint(R.id.pvIcon) { it.solar }
         t.tint(R.id.loadIcon) { it.home }
         t.tint(R.id.gridIcon) { it.grid }
         t.tint(R.id.refresh) { it.onSurfaceVariant }
-        listOf(R.id.soc, R.id.pv, R.id.load, R.id.grid).forEach { id -> t.text(id) { it.onSurface } }
+        listOf(R.id.soc, R.id.pv, R.id.load, R.id.grid).forEach { id -> t.text(id, valueColor) }
         listOf(R.id.battStatus, R.id.pvLabel, R.id.loadLabel, R.id.gridLabel, R.id.updated, R.id.battLabel)
             .forEach { id -> t.text(id) { it.onSurfaceVariant } }
         t.text(R.id.battShort) { it.primary }
@@ -114,6 +125,7 @@ object Widgets {
             t.text(R.id.pv) { it.solar }
             t.text(R.id.load) { it.home }
         }
+        if (stale) listOf(R.id.pvIcon, R.id.loadIcon, R.id.gridIcon).forEach { id -> t.tint(id) { it.onSurfaceVariant } }
 
         // ---- Numbers ----
         val level = if (snap == null || snap.soc.isNaN()) 0 else (snap.soc * 100).roundToInt().coerceIn(0, 10000)
@@ -144,17 +156,51 @@ object Widgets {
             }
         }
 
+        if (stale && kind == WidgetKind.CLASSIC) v.setTextViewText(R.id.battStatus, "Last reading")
+
+        // ---- Time estimate, or a warning when the readings are old ----
+        val estimate = if (snap == null || stale) null else Insights.shortEstimate(snap, prefs.batteryKwh)
+        val warning = when {
+            !stale -> null
+            kind == WidgetKind.STRIP || kind == WidgetKind.BIG -> "Since ${time(readAt)}"
+            else -> "No readings since ${time(readAt)}"
+        }
+        val estText = if (kind == WidgetKind.CLASSIC) estimate else warning ?: estimate
+        v.setViewVisibility(R.id.estRow, if (estText != null) View.VISIBLE else View.GONE)
+        v.setViewVisibility(R.id.est, if (estText != null) View.VISIBLE else View.GONE)
+        v.setViewVisibility(R.id.pvRow, if (estText != null) View.GONE else View.VISIBLE)
+        v.setTextViewText(R.id.est, estText ?: "")
+        v.setImageViewResource(R.id.estIcon, if (warning != null) R.drawable.ic_warn else R.drawable.ic_clock)
+        if (warning != null) {
+            t.text(R.id.est) { it.warn }
+            t.tint(R.id.estIcon) { it.warn }
+        } else {
+            t.text(R.id.est) { it.onSurface }
+            t.tint(R.id.estIcon) { p -> Themes.level(p, soc, low) }
+        }
+
+        // ---- Charging badge (Battery dot) ----
+        val charging = snap != null && !stale && snap.charging && abs(snap.battW) > 5
+        v.setViewVisibility(R.id.badge, if (charging) View.VISIBLE else View.GONE)
+        t.tint(R.id.badgeRim) { it.surface }
+        t.tint(R.id.badgeBg, battColor)
+        t.tint(R.id.badgeIcon) { it.surface }
+        // Big battery: bolt only while charging.
+        if (kind == WidgetKind.BIG) v.setViewVisibility(R.id.battIcon, if (charging) View.VISIBLE else View.INVISIBLE)
+
         val err = prefs.lastError
-        val short = kind == WidgetKind.RING || kind == WidgetKind.FLOW
         v.setTextViewText(R.id.updated, when {
             prefs.refreshing -> "Refreshing…"
-            err != null && snap != null -> if (short) "⚠ ${time(snap.fetchedAt)}" else "⚠ ${time(snap.fetchedAt)} · $err"
+            stale && kind == WidgetKind.CLASSIC -> "⚠ No readings since ${time(readAt)}"
+            err != null && snap != null -> if (kind == WidgetKind.CLASSIC) "⚠ ${time(snap.fetchedAt)} · $err" else "⚠ Updated ${time(snap.fetchedAt)}"
             err != null -> "⚠ $err"
-            snap != null -> if (short) time(snap.fetchedAt) else "Updated ${time(snap.fetchedAt)}"
+            stale && snap != null -> "Checked ${time(snap.fetchedAt)}"
+            snap != null -> "Updated ${time(snap.fetchedAt)}"
             else -> ""
         })
+        if (stale && kind == WidgetKind.CLASSIC) t.text(R.id.updated) { it.warn }
 
-        if (kind == WidgetKind.FLOW) flow(v, t, snap)
+        if (kind == WidgetKind.FLOW) flow(v, t, snap, stale)
 
         // ---- Taps ----
         val refresh = Intent(context, kind.provider).setAction(ACTION_REFRESH)
@@ -170,7 +216,8 @@ object Widgets {
     }
 
     /** Colours the lines and shows arrows for the way power is moving. */
-    private fun flow(v: RemoteViews, t: Tinter, s: Snapshot?) {
+    private fun flow(v: RemoteViews, t: Tinter, s0: Snapshot?, stale: Boolean) {
+        val s = if (stale) null else s0   // old readings: show no movement
         t.tint(R.id.nodeSolarBg) { it.solarC }
         t.tint(R.id.nodeHomeBg) { it.homeC }
         t.tint(R.id.nodeGridBg) { it.gridC }
@@ -185,7 +232,7 @@ object Widgets {
         val exporting = s != null && s.exporting && abs(s.gridW) > 5
 
         fun line(lineId: Int, arrows: List<Int>, on: Boolean, color: (Pal) -> Int) {
-            t.tint(lineId) { if (on) color(it) else it.track }
+            t.tint(lineId) { if (on) color(it) else it.line }
             arrows.forEach { a -> t.tint(a) { p -> color(p) } }
         }
         line(R.id.lineSolar, listOf(R.id.arrowSolar), solarOn) { it.solar }

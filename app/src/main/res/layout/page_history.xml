@@ -86,7 +86,7 @@
                         android:id="@+id/histHint"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Touch the chart for values"
+                        android:text="Tap a colour to hide it"
                         android:textAppearance="?attr/textAppearanceBodySmall"
                         android:textColor="?attr/colorOnSurfaceVariant" />
                 </LinearLayout>

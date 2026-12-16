@@ -12,4 +12,5 @@
     <color name="dyn_home_c">@android:color/system_accent2_800</color>
     <color name="dyn_grid_c">@android:color/system_neutral2_800</color>
     <color name="dyn_batt_c">@android:color/system_accent1_800</color>
+    <color name="dyn_line">@android:color/system_neutral2_600</color>
 </resources>

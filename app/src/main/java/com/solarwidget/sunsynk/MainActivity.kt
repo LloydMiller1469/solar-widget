@@ -69,6 +69,7 @@ class MainActivity : AppCompatActivity() {
 
         // "smokeTest" lets the release check open every tab on an emulator without an account.
         val smokeTest = intent.getBooleanExtra("smokeTest", false)
+        if (smokeTest && !prefs.isSignedIn) seedExampleReadings()
         if (prefs.isSignedIn || smokeTest) showPage(R.id.navHome) else showSignIn()
         checkForUpdate()
     }
@@ -82,6 +83,26 @@ class MainActivity : AppCompatActivity() {
         if (age > 2 * 60_000L) refreshHome() else loadTodayStats()
     }
 
+    /** Release check only (emulator, no account): example readings so every screen has something to draw. */
+    private fun seedExampleReadings() {
+        val now = System.currentTimeMillis()
+        prefs.snapshot = Snapshot("Example home", 82.0, 3900.0, 390.0, 0.0, 2400.0,
+            charging = true, discharging = false, importing = false, exporting = false, pvTodayKwh = 19.3, fetchedAt = now)
+        prefs.lastReadingAt = now
+        prefs.batteryKwhManual = 25.6f
+        prefs.todayStats = org.json.JSONObject().apply {
+            put("date", LocalDate.now().toString()); put("solar", 19.3); put("home", 7.8); put("sun", 94)
+        }.toString()
+        val xs = FloatArray(160) { it / 12f + 0.5f }
+        val solar = FloatArray(xs.size) { i -> val h = xs[i]; if (h in 6f..19f) (4.3f * kotlin.math.sin((h - 6f) / 13f * Math.PI.toFloat())) else 0f }
+        val home = FloatArray(xs.size) { i -> 0.4f + if (i % 37 == 0) 1.6f else 0f }
+        todayLines = listOf(
+            LineChartView.Line("Solar", getColor(R.color.chart_solar), xs, solar, true),
+            LineChartView.Line("Home", getColor(R.color.chart_home), xs, home, false))
+        renderHome()
+        renderTodayStats()
+    }
+
     // ---------------- Navigation ----------------
 
     /** Shows one tab's page and highlights it in the bar. */
@@ -93,6 +114,7 @@ class MainActivity : AppCompatActivity() {
         when (id) {
             R.id.navHistory -> history.onShow()
             R.id.navSettings -> renderSettings()
+            R.id.navWidgets -> renderWidgetPreviews()
         }
     }
 
@@ -143,6 +165,8 @@ class MainActivity : AppCompatActivity() {
         findViewById<MaterialButton>(R.id.homeRefresh).setOnClickListener { swipe.isRefreshing = true; refreshHome() }
         findViewById<View>(R.id.homePicker).setOnClickListener { openPicker() }
         flow.onPartTapped = { openDetail(it) }
+        findViewById<View>(R.id.homeTodayMore).setOnClickListener { showPage(R.id.navHistory) }
+        findViewById<LineChartView>(R.id.homeToday).apply { unit = "kW"; showNow = true }
         findViewById<View>(R.id.homeUpdateButton).setOnClickListener {
             startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(UpdateCheck.DOWNLOAD)))
         }
@@ -169,6 +193,7 @@ class MainActivity : AppCompatActivity() {
             }
             Widgets.updateAll(this@MainActivity)
             renderHome()
+            renderWidgetPreviews()
             loadTodayStats()
             swipe.isRefreshing = false
         }
@@ -189,7 +214,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         sentence.text = Insights.sentence(snap, prefs.gridUp,
-            getColor(R.color.chart_solar), getColor(R.color.chart_battery), getColor(R.color.chart_grid))
+            getColor(R.color.text_solar), getColor(R.color.chart_battery), getColor(R.color.chart_grid))
         findViewById<TextView>(R.id.homeSoc).text = snap.socText
         findViewById<CircularProgressIndicator>(R.id.homeRing)
             .setProgressCompat(if (snap.soc.isNaN()) 0 else snap.soc.roundToInt(), true)
@@ -208,6 +233,10 @@ class MainActivity : AppCompatActivity() {
                 val home = total(Role.HOME)
                 val grid = total(Role.GRID) ?: total(Role.IMPORT)
                 val sun = if (home != null && home > 0 && grid != null) ((1 - grid / home) * 100).coerceIn(0f, 100f).roundToInt() else null
+                todayLines = listOfNotNull(
+                    day.firstOrNull { it.role == Role.SOLAR }?.let { val (x, y) = Energy.dayPoints(it); LineChartView.Line("Solar", getColor(R.color.chart_solar), x, y, true) },
+                    day.firstOrNull { it.role == Role.HOME }?.let { val (x, y) = Energy.dayPoints(it); LineChartView.Line("Home", getColor(R.color.chart_home), x, y, false) }
+                ).filter { it.xs.isNotEmpty() }
                 if (solar != null || home != null) {
                     prefs.todayStats = org.json.JSONObject().apply {
                         put("date", LocalDate.now().toString())
@@ -223,20 +252,43 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Today's solar and home curves for the small chart on Home (kept while the app is open). */
+    private var todayLines: List<LineChartView.Line> = emptyList()
+
+    private fun renderTodayChart() {
+        val card = findViewById<View>(R.id.homeTodayCard)
+        if (todayLines.isEmpty()) { card.visibility = View.GONE; return }
+        card.visibility = View.VISIBLE
+        findViewById<LineChartView>(R.id.homeToday).setLines(todayLines)
+        val legend = android.text.SpannableStringBuilder()
+        todayLines.forEach { l ->
+            if (legend.isNotEmpty()) legend.append("   ")
+            val start = legend.length
+            legend.append("●")
+            legend.setSpan(android.text.style.ForegroundColorSpan(l.color), start, legend.length, 0)
+            legend.append(" ").append(l.title)
+        }
+        findViewById<TextView>(R.id.homeTodayLegend).text = legend
+    }
+
     private fun renderTodayStats() {
+        renderTodayChart()
         val box = findViewById<LinearLayout>(R.id.homeStats)
         val j = prefs.todayStats?.let { runCatching { org.json.JSONObject(it) }.getOrNull() }
         box.removeAllViews()
         if (j == null || j.optString("date") != LocalDate.now().toString()) return
         if (j.has("solar")) stat(box, "Solar today", "%.1f kWh".format(j.optDouble("solar")))
         if (j.has("home")) stat(box, "Home today", "%.1f kWh".format(j.optDouble("home")))
-        if (j.has("sun")) stat(box, "From the sun", "${j.optInt("sun")}%")
+        if (j.has("sun")) stat(box, "From the sun", "${j.optInt("sun")}%", j.optInt("sun"))
     }
 
-    private fun stat(box: LinearLayout, label: String, value: String) {
+    private fun stat(box: LinearLayout, label: String, value: String, bar: Int? = null) {
         val v = LayoutInflater.from(this).inflate(R.layout.item_stat, box, false)
         v.findViewById<TextView>(R.id.statLabel).text = label
         v.findViewById<TextView>(R.id.statValue).text = value
+        if (bar != null) v.findViewById<com.google.android.material.progressindicator.LinearProgressIndicator>(R.id.statBar).apply {
+            progress = bar.coerceIn(0, 100); visibility = View.VISIBLE
+        }
         val lp = v.layoutParams as LinearLayout.LayoutParams
         if (box.childCount > 0) lp.marginStart = (8 * resources.displayMetrics.density).toInt()
         box.addView(v, lp)
@@ -529,10 +581,37 @@ class MainActivity : AppCompatActivity() {
             Triple(WidgetKind.DOT, "Battery dot", "1 × 1 · just the battery")
         )
         val manager = AppWidgetManager.getInstance(this)
+
+        // Colour choice, shared with Settings
+        val chips = findViewById<com.google.android.material.chip.ChipGroup>(R.id.widgetsTheme)
+        val themes = listOf(WidgetTheme.DYNAMIC to "Dynamic", WidgetTheme.AUTO to "Match phone",
+            WidgetTheme.LIGHT to "Light", WidgetTheme.DARK to "Dark")
+        for ((theme, label) in themes) {
+            if (theme == WidgetTheme.DYNAMIC && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) continue
+            val chip = com.google.android.material.chip.Chip(this).apply {
+                setChipDrawable(com.google.android.material.chip.ChipDrawable.createFromAttributes(
+                    this@MainActivity, null, 0, com.google.android.material.R.style.Widget_Material3_Chip_Filter))
+                id = View.generateViewId()
+                text = label
+                isCheckable = true
+                isCheckedIconVisible = true
+                tag = theme
+                setOnClickListener {
+                    if (prefs.widgetTheme != theme) {
+                        prefs.widgetTheme = theme
+                        Widgets.updateAll(this@MainActivity)
+                        renderWidgetPreviews()
+                    }
+                }
+            }
+            chips.addView(chip)
+        }
+
         for ((kind, name, desc) in items) {
             val v = LayoutInflater.from(this).inflate(R.layout.item_widget, list, false)
             v.findViewById<TextView>(R.id.wName).text = name
             v.findViewById<TextView>(R.id.wDesc).text = desc
+            v.tag = kind
             v.findViewById<MaterialButton>(R.id.wAdd).setOnClickListener {
                 if (manager.isRequestPinAppWidgetSupported) {
                     manager.requestPinAppWidget(ComponentName(this, kind.provider), null, null)
@@ -541,6 +620,54 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             list.addView(v)
+        }
+        renderWidgetPreviews()
+    }
+
+    /** Natural size of each widget in dp, used to scale its preview to fit the card. */
+    private val previewSize = mapOf(
+        WidgetKind.CLASSIC to (320 to 150), WidgetKind.RING to (320 to 150), WidgetKind.FLOW to (300 to 224),
+        WidgetKind.BIG to (160 to 160), WidgetKind.STRIP to (190 to 66), WidgetKind.DOT to (72 to 72)
+    )
+
+    /** Draws every widget preview with the real widget layout, current readings and colours. */
+    private fun renderWidgetPreviews() {
+        val list = findViewById<LinearLayout>(R.id.widgetsList) ?: return
+        val chips = findViewById<com.google.android.material.chip.ChipGroup>(R.id.widgetsTheme)
+        for (i in 0 until chips.childCount) {
+            val c = chips.getChildAt(i) as com.google.android.material.chip.Chip
+            c.isChecked = c.tag == prefs.widgetTheme
+        }
+        val d = resources.displayMetrics.density
+        val areaW = resources.displayMetrics.widthPixels / d - 40 - 20 - 16
+        val areaH = 156 - 16
+        val wall = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+            intArrayOf(
+                MaterialColors.getColor(list, com.google.android.material.R.attr.colorPrimaryContainer),
+                MaterialColors.getColor(list, com.google.android.material.R.attr.colorTertiaryContainer)
+            )
+        ).apply { cornerRadius = 18 * d }
+        for (i in 0 until list.childCount) {
+            val card = list.getChildAt(i)
+            val kind = card.tag as? WidgetKind ?: continue
+            val area = card.findViewById<android.widget.FrameLayout>(R.id.wPreview)
+            area.removeAllViews()
+            area.background = wall.constantState?.newDrawable()?.mutate()
+            val (w, h) = previewSize.getValue(kind)
+            val k = minOf(1f, areaW / w, areaH.toFloat() / h)
+            val holder = android.widget.FrameLayout(this)
+            try {
+                holder.addView(Widgets.build(this, kind).apply(this, holder))
+            } catch (e: Exception) {
+                continue  // a preview that can't be drawn is simply left out
+            }
+            holder.scaleX = k; holder.scaleY = k
+            // Cover the preview so taps don't trigger the widget's own buttons.
+            holder.addView(View(this).apply { isClickable = true },
+                android.widget.FrameLayout.LayoutParams(-1, -1))
+            area.addView(holder, android.widget.FrameLayout.LayoutParams((w * d).toInt(), (h * d).toInt(),
+                android.view.Gravity.CENTER))
         }
     }
 
@@ -597,6 +724,7 @@ class MainActivity : AppCompatActivity() {
                 prefs.widgetTheme = theme
                 Widgets.updateAll(this)
                 renderSettings()
+                renderWidgetPreviews()
             }
         }
 

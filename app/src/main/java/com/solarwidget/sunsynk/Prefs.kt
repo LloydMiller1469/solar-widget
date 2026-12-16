@@ -101,6 +101,16 @@ class Prefs(context: Context) {
         set(v) = sp.edit { putLong("battAutoAt", v) }
     val batteryKwh: Float get() = if (batteryKwhManual > 0f) batteryKwhManual else batteryKwhAuto
 
+    /** When the inverter itself last reported (0 = unknown). */
+    var lastReadingAt: Long
+        get() = sp.getLong("lastReadingAt", 0L)
+        set(v) = sp.edit { putLong("lastReadingAt", v) }
+
+    /** History chart lines the user has switched off, e.g. "BATTERY,GRID". */
+    var hiddenSeries: Set<String>
+        get() = sp.getString("hiddenSeries", "").orEmpty().split(',').filter { it.isNotBlank() }.toSet()
+        set(v) = sp.edit { putString("hiddenSeries", v.joinToString(",")) }
+
     var inverterSn: String
         get() = sp.getString("inverterSn", "").orEmpty()
         set(v) = sp.edit { putString("inverterSn", v) }
@@ -152,7 +162,7 @@ class Prefs(context: Context) {
     /** Forget everything tied to the current system (used when switching systems). */
     fun clearSystem() = sp.edit {
         for (k in listOf("snapshot", "inverterSn", "gridUp", "battAuto", "battAutoAt", "lowSent", "gridOffSince",
-            "offlineSent", "solarSeenDate", "summaryDate", "lastError", "outStart", "outEnd", "todayStats")) remove(k)
+            "offlineSent", "solarSeenDate", "summaryDate", "lastError", "outStart", "outEnd", "todayStats", "lastReadingAt")) remove(k)
     }
 
     val isSignedIn: Boolean get() = username.isNotBlank() && sp.contains("password_enc")

@@ -4,6 +4,10 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent">
     <FrameLayout
+        android:layout_width="70dp"
+        android:layout_height="70dp"
+        android:layout_gravity="center">
+    <FrameLayout
         android:layout_width="64dp"
         android:layout_height="64dp"
         android:layout_gravity="center">
@@ -36,5 +40,33 @@
             android:text="--"
             android:textSize="16sp"
             android:textStyle="bold" />
+    </FrameLayout>
+    <FrameLayout
+        android:id="@+id/badge"
+        android:layout_width="22dp"
+        android:layout_height="22dp"
+        android:layout_gravity="bottom|end"
+        android:visibility="gone">
+        <ImageView
+            android:id="@+id/badgeRim"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:src="@drawable/circle"
+            android:importantForAccessibility="no" />
+        <ImageView
+            android:id="@+id/badgeBg"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:layout_gravity="center"
+            android:src="@drawable/circle"
+            android:importantForAccessibility="no" />
+        <ImageView
+            android:id="@+id/badgeIcon"
+            android:layout_width="11dp"
+            android:layout_height="11dp"
+            android:layout_gravity="center"
+            android:src="@drawable/ic_bolt"
+            android:contentDescription="Charging" />
+    </FrameLayout>
     </FrameLayout>
 </FrameLayout>

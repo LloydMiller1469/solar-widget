@@ -22,7 +22,7 @@ class FlowView(context: Context, attrs: AttributeSet? = null) : View(context, at
     private var gridUp: Boolean? = null
     private var phase = 0f
 
-    private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 3 * dp; strokeCap = Paint.Cap.ROUND }
+    private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 4 * dp; strokeCap = Paint.Cap.ROUND }
     private val idlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         strokeWidth = 2 * dp; style = Paint.Style.STROKE
         pathEffect = DashPathEffect(floatArrayOf(5 * dp, 5 * dp), 0f)
@@ -33,6 +33,8 @@ class FlowView(context: Context, attrs: AttributeSet? = null) : View(context, at
     private val hubFill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 16 * sp; isFakeBoldText = true }
     private val captionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 12 * sp }
+    private val socPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 15 * sp; isFakeBoldText = true; textAlign = Paint.Align.CENTER }
+    private val icBolt = icon(R.drawable.ic_bolt)
 
     private fun attr(a: Int) = MaterialColors.getColor(this, a)
 
@@ -107,7 +109,7 @@ class FlowView(context: Context, attrs: AttributeSet? = null) : View(context, at
         val s = snap
         val w = width.toFloat(); val h = height.toFloat()
         val cx = w / 2; val cy = h / 2
-        val r = 24 * dp
+        val r = 27 * dp
         val solar = cx to (r + 4 * dp)
         val batt = cx to (h - r - 4 * dp)
         val grid = (r + 8 * dp) to cy
@@ -130,7 +132,7 @@ class FlowView(context: Context, attrs: AttributeSet? = null) : View(context, at
             val sx = n.first + ux * r; val sy = n.second + uy * r
             val ex = cx - ux * hubR; val ey = cy - uy * hubR
             if (!active) { canvas.drawLine(sx, sy, ex, ey, idlePaint); return }
-            linePaint.color = color; linePaint.alpha = 80
+            linePaint.color = color; linePaint.alpha = 120
             canvas.drawLine(sx, sy, ex, ey, linePaint)
             dotPaint.color = color
             for (k in 0..1) {
@@ -158,14 +160,29 @@ class FlowView(context: Context, attrs: AttributeSet? = null) : View(context, at
             d.draw(canvas)
         }
         node(solar, solarBg, solarFg, icSun)
-        node(batt, battBg, battFg, icBatt)
+        if (s == null || s.soc.isNaN()) node(batt, battBg, battFg, icBatt) else {
+            // The battery circle shows its level, with a small bolt while charging.
+            nodePaint.color = battBg
+            canvas.drawCircle(batt.first, batt.second, r, nodePaint)
+            socPaint.color = battFg
+            val textY = batt.second + socPaint.textSize / 3 - if (charging) 5 * dp else 0f
+            canvas.drawText(s.socText, batt.first, textY, socPaint)
+            if (charging) {
+                val b = (6 * dp).toInt(); val by = (textY + 9 * dp).toInt()
+                icBolt.setBounds((batt.first - b).toInt(), by - b, (batt.first + b).toInt(), by + b)
+                icBolt.setTint(battFg)
+                icBolt.draw(canvas)
+            }
+        }
         node(grid, gridBg, gridFg, icGrid)
         node(home, homeBg, homeFg, icHome)
 
         // Labels: solar and battery to the right of their nodes; grid and home underneath.
         fun label(x: Float, y: Float, value: String, caption: String, centred: Boolean) {
-            val vx = if (centred) x - valuePaint.measureText(value) / 2 else x
-            val cx2 = if (centred) x - captionPaint.measureText(caption) / 2 else x
+            fun clamp(left: Float, textW: Float) = left.coerceIn(2 * dp, w - textW - 2 * dp)
+            val vw = valuePaint.measureText(value); val cw = captionPaint.measureText(caption)
+            val vx = if (centred) clamp(x - vw / 2, vw) else x
+            val cx2 = if (centred) clamp(x - cw / 2, cw) else x
             canvas.drawText(value, vx, y, valuePaint)
             canvas.drawText(caption, cx2, y + 16 * dp, captionPaint)
         }

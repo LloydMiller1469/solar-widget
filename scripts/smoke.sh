@@ -57,4 +57,26 @@ PY
   crashed "$TAB tab" && { FAIL=1; break; }
   shot "$TAB"
 done
+
+# 3. Scroll Home and the Widgets tab to see the lower parts
+adb shell input swipe 540 1700 540 700 400
+sleep 2
+shot HomeLower
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null
+adb pull /sdcard/ui.xml ui.xml >/dev/null
+XY=$(python3 -c "
+import re
+xml=open('ui.xml',encoding='utf-8').read()
+for m in re.finditer(r'<node [^>]*>', xml):
+    n=m.group(0)
+    if 'content-desc=\"Widgets\"' in n or 'text=\"Widgets\"' in n:
+        b=re.search(r'bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"', n)
+        if b:
+            x1,y1,x2,y2=map(int,b.groups()); print((x1+x2)//2,(y1+y2)//2); break
+")
+if [ -n "$XY" ]; then
+  adb shell input tap $XY; sleep 3
+  for i in 1 2; do adb shell input swipe 540 1800 540 600 400; sleep 2; shot "WidgetsLower$i"; done
+  crashed "Widgets scroll" && FAIL=1
+fi
 exit $FAIL

@@ -33,6 +33,27 @@ object Insights {
         }
     }
 
+    /** Short form for widgets: "Full by 15:35" or "7 h left"; null when there's nothing useful to say. */
+    fun shortEstimate(s: Snapshot, batteryKwh: Float, now: Long = System.currentTimeMillis()): String? {
+        if (s.soc.isNaN() || abs(s.battW) < 50 || batteryKwh <= 0f) return null
+        val kw = abs(s.battW) / 1000.0
+        return when {
+            s.charging -> {
+                if (s.soc >= 99) return "Full"
+                val hours = batteryKwh * (100 - s.soc) / 100.0 / kw
+                if (hours > 24) return null
+                val at = java.time.Instant.ofEpochMilli(s.fetchedAt + (hours * 3_600_000).toLong())
+                    .atZone(java.time.ZoneId.systemDefault()).toLocalTime()
+                "Full by " + at.withMinute(at.minute / 5 * 5).format(DateTimeFormatter.ofPattern("HH:mm"))
+            }
+            s.discharging -> {
+                val left = batteryKwh * s.soc / 100.0 / kw - (now - s.fetchedAt) / 3_600_000.0
+                if (left <= 0) null else "${duration(left)} left"
+            }
+            else -> null
+        }
+    }
+
     fun duration(hours: Double): String {
         val mins = (hours * 60).roundToInt().coerceAtLeast(1)
         return when {

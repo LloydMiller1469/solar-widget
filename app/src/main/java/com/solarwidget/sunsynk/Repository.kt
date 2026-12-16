@@ -19,7 +19,8 @@ class Repository(context: Context) {
         // Extra details are best-effort: a failure here never hides the main reading.
         val wantBattery = prefs.batteryKwhManual <= 0f &&
             System.currentTimeMillis() - prefs.batteryAutoAt > 7 * 24 * 3_600_000L
-        val extras = runCatching { api.extras(token, plant, true, prefs.alertOffline, wantBattery) }.getOrDefault(Extras())
+        val extras = runCatching { api.extras(token, plant, true, true, wantBattery) }.getOrDefault(Extras())
+        prefs.lastReadingAt = extras.lastUpdate ?: 0L
         if (wantBattery) {
             extras.batteryKwh?.let { prefs.batteryKwhAuto = it }
             prefs.batteryAutoAt = System.currentTimeMillis()

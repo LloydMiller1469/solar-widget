@@ -9,6 +9,8 @@
     <color name="grid">#FFC7A6FF</color>
     <color name="accent">#FFFFA726</color>
     <color name="icon_bg">#FF134E2D</color>
+    <!-- Amber for the word "solar" in text: darker than the chart colour so it reads well on light backgrounds -->
+    <color name="text_solar">#FF8F5F00</color>
     <color name="chart_solar">#FFC68A00</color>
     <color name="chart_home">#FF3B6FB6</color>
     <color name="chart_battery">#FF2E8B57</color>

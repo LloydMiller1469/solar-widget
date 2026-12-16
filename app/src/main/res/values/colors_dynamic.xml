@@ -12,4 +12,5 @@
     <color name="dyn_home_c">#FFDCE7C8</color>
     <color name="dyn_grid_c">#FFE2E3D8</color>
     <color name="dyn_batt_c">#FFCDEDA3</color>
+    <color name="dyn_line">#FFA4B092</color>
 </resources>
