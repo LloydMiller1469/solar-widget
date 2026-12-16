@@ -77,8 +77,9 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         if (!prefs.isSignedIn) return
         renderHome()
+        renderTodayStats()
         val age = System.currentTimeMillis() - (prefs.snapshot?.fetchedAt ?: 0L)
-        if (age > 2 * 60_000L) refreshHome()
+        if (age > 2 * 60_000L) refreshHome() else loadTodayStats()
     }
 
     // ---------------- Navigation ----------------
@@ -200,23 +201,36 @@ class MainActivity : AppCompatActivity() {
     /** Today's totals under the flow: solar made, home used, share from the sun. */
     private fun loadTodayStats() {
         lifecycleScope.launch {
-            val box = findViewById<LinearLayout>(R.id.homeStats)
             try {
                 val day = repo.history(HistoryDate(Period.DAY, LocalDate.now()))
                 fun total(r: Role) = day.firstOrNull { it.role == r }?.let { val (x, y) = Energy.dayPoints(it); Energy.kwh(x, y) }
                 val solar = total(Role.SOLAR)
                 val home = total(Role.HOME)
                 val grid = total(Role.GRID) ?: total(Role.IMPORT)
-                box.removeAllViews()
-                solar?.let { stat(box, "Solar today", "%.1f kWh".format(it)) }
-                home?.let { stat(box, "Home today", "%.1f kWh".format(it)) }
-                if (home != null && home > 0 && grid != null) {
-                    stat(box, "From the sun", "${((1 - grid / home) * 100).coerceIn(0f, 100f).roundToInt()}%")
+                val sun = if (home != null && home > 0 && grid != null) ((1 - grid / home) * 100).coerceIn(0f, 100f).roundToInt() else null
+                if (solar != null || home != null) {
+                    prefs.todayStats = org.json.JSONObject().apply {
+                        put("date", LocalDate.now().toString())
+                        solar?.let { put("solar", it.toDouble()) }
+                        home?.let { put("home", it.toDouble()) }
+                        sun?.let { put("sun", it) }
+                    }.toString()
                 }
             } catch (e: Exception) {
-                box.removeAllViews()
+                // Keep showing the last totals rather than leaving a gap.
             }
+            renderTodayStats()
         }
+    }
+
+    private fun renderTodayStats() {
+        val box = findViewById<LinearLayout>(R.id.homeStats)
+        val j = prefs.todayStats?.let { runCatching { org.json.JSONObject(it) }.getOrNull() }
+        box.removeAllViews()
+        if (j == null || j.optString("date") != LocalDate.now().toString()) return
+        if (j.has("solar")) stat(box, "Solar today", "%.1f kWh".format(j.optDouble("solar")))
+        if (j.has("home")) stat(box, "Home today", "%.1f kWh".format(j.optDouble("home")))
+        if (j.has("sun")) stat(box, "From the sun", "${j.optInt("sun")}%")
     }
 
     private fun stat(box: LinearLayout, label: String, value: String) {
@@ -344,7 +358,8 @@ class MainActivity : AppCompatActivity() {
                 pair.forEachIndexed { i, r ->
                     val t = LayoutInflater.from(this@MainActivity).inflate(R.layout.item_stat, line, false)
                     t.findViewById<TextView>(R.id.statLabel).text = r.label
-                    t.findViewById<TextView>(R.id.statValue).text = if (r.sub.isBlank()) r.value else "${r.value}\n${r.sub}"
+                    t.findViewById<TextView>(R.id.statValue).text = r.value
+                    if (r.sub.isNotBlank()) t.findViewById<TextView>(R.id.statSub).apply { text = r.sub; visibility = View.VISIBLE }
                     val tl = t.layoutParams as LinearLayout.LayoutParams
                     if (i > 0) tl.marginStart = (8 * resources.displayMetrics.density).toInt()
                     line.addView(t, tl)

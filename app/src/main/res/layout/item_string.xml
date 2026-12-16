@@ -41,6 +41,8 @@
                 android:layout_weight="1"
                 android:max="100"
                 app:indicatorColor="@color/chart_solar"
+                app:indicatorTrackGapSize="0dp"
+                app:trackStopIndicatorSize="0dp"
                 app:trackCornerRadius="3dp"
                 app:trackThickness="6dp" />
             <TextView

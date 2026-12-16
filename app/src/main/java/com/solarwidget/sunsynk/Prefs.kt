@@ -76,6 +76,11 @@ class Prefs(context: Context) {
     fun cloud(): SolarCloud =
         if (server == Server.DEYE) DeyeApi(deyeRegion, deyeAppId, deyeAppSecret) else SunsynkApi(server)
 
+    /** Today's totals shown under the Live diagram, cached as JSON. */
+    var todayStats: String?
+        get() = sp.getString("todayStats", null)
+        set(v) = sp.edit { if (v == null) remove("todayStats") else putString("todayStats", v) }
+
     // ---- Last grid outage (tracked whether or not alerts are on) ----
     var lastOutageStart: Long
         get() = sp.getLong("outStart", 0L)
@@ -147,7 +152,7 @@ class Prefs(context: Context) {
     /** Forget everything tied to the current system (used when switching systems). */
     fun clearSystem() = sp.edit {
         for (k in listOf("snapshot", "inverterSn", "gridUp", "battAuto", "battAutoAt", "lowSent", "gridOffSince",
-            "offlineSent", "solarSeenDate", "summaryDate", "lastError", "outStart", "outEnd")) remove(k)
+            "offlineSent", "solarSeenDate", "summaryDate", "lastError", "outStart", "outEnd", "todayStats")) remove(k)
     }
 
     val isSignedIn: Boolean get() = username.isNotBlank() && sp.contains("password_enc")
