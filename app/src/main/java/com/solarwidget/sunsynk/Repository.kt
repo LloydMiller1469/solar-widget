@@ -26,6 +26,9 @@ class Repository(context: Context) {
             prefs.batteryAutoAt = System.currentTimeMillis()
         }
 
+        // Keep the solar forecast fresh (it only fetches when the cached one is old).
+        runCatching { kotlinx.coroutines.runBlocking { Forecasts.refresh(ctx) } }
+
         Alerts.check(ctx, snap, extras.gridUp, extras.lastUpdate) {
             val day = api.history(token, plant.id, Period.DAY, LocalDate.now().toString())
             fun total(r: Role) = day.firstOrNull { it.role == r }?.let { val (x, y) = Energy.dayPoints(it); Energy.kwh(x, y) }

@@ -143,7 +143,9 @@ abstract class ChartView(context: Context, attrs: AttributeSet?) : View(context,
 
 /** Day chart: lines over 24 hours, optional fill, a "now" marker and touch inspection. */
 class LineChartView(context: Context, attrs: AttributeSet? = null) : ChartView(context, attrs) {
-    class Line(val title: String, val color: Int, val xs: FloatArray, val ys: FloatArray, val fill: Boolean)
+    /** [dashed] draws a forecast; [lo] and [hi] shade a likely range around it. */
+    class Line(val title: String, val color: Int, val xs: FloatArray, val ys: FloatArray, val fill: Boolean,
+               val dashed: Boolean = false, val lo: FloatArray? = null, val hi: FloatArray? = null)
 
     private var lines: List<Line> = emptyList()
     private var fixed: Pair<Float, Float>? = null
@@ -153,6 +155,7 @@ class LineChartView(context: Context, attrs: AttributeSet? = null) : ChartView(c
         style = Paint.Style.STROKE; strokeWidth = 2 * dp; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND
     }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val dash = DashPathEffect(floatArrayOf(5 * dp, 4 * dp), 0f)
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
 
@@ -162,18 +165,16 @@ class LineChartView(context: Context, attrs: AttributeSet? = null) : ChartView(c
 
     private fun x(h: Float) = pl + h / 24f * (pr - pl)
 
+    /** The touched time, in minutes after midnight (lines are matched to it when drawing). */
     override fun indexAt(x: Float): Int {
-        val first = lines.firstOrNull { it.xs.isNotEmpty() } ?: return -1
-        val h = (x - pl) / (pr - pl) * 24f
-        var best = -1; var bestD = Float.MAX_VALUE
-        first.xs.forEachIndexed { i, v -> val d = abs(v - h); if (d < bestD) { bestD = d; best = i } }
-        return best
+        if (lines.none { it.xs.isNotEmpty() }) return -1
+        return ((x - pl) / (pr - pl) * 1440f).toInt().coerceIn(0, 1440)
     }
 
     override fun onDraw(canvas: Canvas) {
         val data = lines.filter { it.xs.isNotEmpty() }
         if (data.isEmpty()) { drawEmpty(canvas); return }
-        scale(data.minOf { it.ys.min() }, data.maxOf { it.ys.max() }, fixed)
+        scale(data.minOf { it.ys.min() }, data.maxOf { l -> maxOf(l.ys.max(), l.hi?.filter { !it.isNaN() }?.maxOrNull() ?: 0f) }, fixed)
         layoutPlot()
         drawGrid(canvas)
         for (h in intArrayOf(0, 6, 12, 18, 24)) {
@@ -184,6 +185,14 @@ class LineChartView(context: Context, attrs: AttributeSet? = null) : ChartView(c
         }
         val base = y(max(yMin, 0f))
         for (l in data) {
+            if (l.lo != null && l.hi != null && l.lo.size == l.xs.size && l.hi.size == l.xs.size) {
+                val band = Path()
+                l.xs.indices.forEach { i -> val px = x(l.xs[i]); val py = y(if (l.hi[i].isNaN()) l.ys[i] else l.hi[i]); if (i == 0) band.moveTo(px, py) else band.lineTo(px, py) }
+                l.xs.indices.reversed().forEach { i -> band.lineTo(x(l.xs[i]), y(if (l.lo[i].isNaN()) l.ys[i] else l.lo[i])) }
+                band.close()
+                fillPaint.color = l.color; fillPaint.alpha = 40
+                canvas.drawPath(band, fillPaint)
+            }
             path.reset()
             l.xs.indices.forEach { i ->
                 val px = x(l.xs[i]); val py = y(l.ys[i])
@@ -196,20 +205,27 @@ class LineChartView(context: Context, attrs: AttributeSet? = null) : ChartView(c
                 canvas.drawPath(f, fillPaint)
             }
             linePaint.color = l.color
+            linePaint.pathEffect = if (l.dashed) dash else null
             canvas.drawPath(path, linePaint)
+            linePaint.pathEffect = null
         }
         if (showNow && selected < 0) {
-            val last = data.maxOf { it.xs.last() }
-            canvas.drawLine(x(last), pt, x(last), pb, gridPaint)
+            data.filter { !it.dashed }.maxOfOrNull { it.xs.last() }?.let { last ->
+                canvas.drawLine(x(last), pt, x(last), pb, gridPaint)
+            }
         }
-        val ref = data.first()
-        if (selected in ref.xs.indices) {
-            val hx = ref.xs[selected]; val px = x(hx)
+        // Snap the touched time to the nearest reading of whichever line covers it.
+        val touched = selected / 60f
+        val ref = data.firstOrNull { l -> l.xs.any { abs(it - touched) <= 0.6f } }
+        val refIndex = ref?.xs?.indices?.minByOrNull { abs(ref.xs[it] - touched) }
+        if (selected >= 0 && ref != null && refIndex != null) {
+            val hx = ref.xs[refIndex]; val px = x(hx)
             canvas.drawLine(px, pt, px, pb, markerPaint)
             val tip = ArrayList<String>()
             tip.add("%02d:%02d".format(hx.toInt(), ((hx - hx.toInt()) * 60).toInt()))
             for (l in data) {
                 val i = l.xs.indices.minByOrNull { abs(l.xs[it] - hx) } ?: continue
+                if (abs(l.xs[i] - hx) > 0.6f) continue   // this line doesn't cover that time
                 dotPaint.color = l.color
                 canvas.drawCircle(px, y(l.ys[i]), 4 * dp, dotPaint)
                 tip.add("${l.title}  ${fmtValue(l.ys[i])}")

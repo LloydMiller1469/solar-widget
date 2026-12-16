@@ -101,6 +101,52 @@ class Prefs(context: Context) {
         set(v) = sp.edit { putLong("battAutoAt", v) }
     val batteryKwh: Float get() = if (batteryKwhManual > 0f) batteryKwhManual else batteryKwhAuto
 
+    // ---- Solar forecast ----
+    var fcEnabled: Boolean
+        get() = sp.getBoolean("fcEnabled", false)
+        set(v) = sp.edit { putBoolean("fcEnabled", v) }
+    var fcSource: FcSource
+        get() = runCatching { FcSource.valueOf(sp.getString("fcSource", null) ?: "") }.getOrDefault(FcSource.FORECAST_SOLAR)
+        set(v) = sp.edit { putString("fcSource", v.name) }
+    /** Rounded to about 1 km before saving; NaN when not set. */
+    var fcLat: Double
+        get() = sp.getString("fcLat", null)?.toDoubleOrNull() ?: Double.NaN
+        set(v) = sp.edit { if (v.isNaN()) remove("fcLat") else putString("fcLat", "%.2f".format(java.util.Locale.US, v)) }
+    var fcLon: Double
+        get() = sp.getString("fcLon", null)?.toDoubleOrNull() ?: Double.NaN
+        set(v) = sp.edit { if (v.isNaN()) remove("fcLon") else putString("fcLon", "%.2f".format(java.util.Locale.US, v)) }
+    var fcPlace: String
+        get() = sp.getString("fcPlace", "").orEmpty()
+        set(v) = sp.edit { putString("fcPlace", v) }
+    var fcKwp: Float
+        get() = sp.getFloat("fcKwp", 0f)
+        set(v) = sp.edit { putFloat("fcKwp", v) }
+    var fcFacing: Facing
+        get() = runCatching { Facing.valueOf(sp.getString("fcFacing", null) ?: "") }.getOrDefault(Facing.N)
+        set(v) = sp.edit { putString("fcFacing", v.name) }
+    var fcTilt: Int
+        get() = sp.getInt("fcTilt", 25)
+        set(v) = sp.edit { putInt("fcTilt", v) }
+    var solcastKey: String
+        get() = sp.getString("solcastKey_enc", null)?.let { SecureStore.decrypt(it) }.orEmpty()
+        set(v) = sp.edit { if (v.isBlank()) remove("solcastKey_enc") else putString("solcastKey_enc", SecureStore.encrypt(v)) }
+    var solcastSite: String
+        get() = sp.getString("solcastSite", "").orEmpty()
+        set(v) = sp.edit { putString("solcastSite", v) }
+    var fcCache: String?
+        get() = sp.getString("fcCache", null)
+        set(v) = sp.edit { putString("fcCache", v) }
+    /** The settings the cached forecast was made for. */
+    var fcConfig: String
+        get() = sp.getString("fcConfig", "").orEmpty()
+        set(v) = sp.edit { putString("fcConfig", v) }
+    var fcError: String?
+        get() = sp.getString("fcError", null)
+        set(v) = sp.edit { putString("fcError", v) }
+    var fcHintDismissed: Boolean
+        get() = sp.getBoolean("fcHintDismissed", false)
+        set(v) = sp.edit { putBoolean("fcHintDismissed", v) }
+
     /** When the inverter itself last reported (0 = unknown). */
     var lastReadingAt: Long
         get() = sp.getLong("lastReadingAt", 0L)

@@ -64,6 +64,27 @@ X=$((W / 2)); Y1=$((H * 7 / 10)); Y2=$((H * 3 / 10))
 adb shell input swipe $X $Y1 $X $Y2 500
 sleep 2
 shot HomeLower
+adb shell input swipe $X $Y1 $X $Y2 500
+sleep 2
+shot HomeBottom
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null
+adb pull /sdcard/ui.xml ui.xml >/dev/null
+FC=$(python3 -c "
+import re
+xml=open('ui.xml',encoding='utf-8').read()
+for m in re.finditer(r'<node [^>]*>', xml):
+    n=m.group(0)
+    if 'text=\"Details\"' in n:
+        b=re.search(r'bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"', n)
+        if b:
+            x1,y1,x2,y2=map(int,b.groups()); print((x1+x2)//2,(y1+y2)//2); break
+")
+if [ -n "$FC" ]; then
+  adb shell input tap $FC; sleep 3
+  crashed "forecast panel" && FAIL=1
+  shot Forecast
+  adb shell input keyevent KEYCODE_BACK; sleep 1
+fi
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null
 adb pull /sdcard/ui.xml ui.xml >/dev/null
 XY=$(python3 -c "

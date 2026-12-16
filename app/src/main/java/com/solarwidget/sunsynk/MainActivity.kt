@@ -80,7 +80,7 @@ class MainActivity : AppCompatActivity() {
         renderHome()
         renderTodayStats()
         val age = System.currentTimeMillis() - (prefs.snapshot?.fetchedAt ?: 0L)
-        if (age > 2 * 60_000L) refreshHome() else loadTodayStats()
+        if (age > 2 * 60_000L) refreshHome() else { loadTodayStats(); loadForecast() }
     }
 
     /** Release check only (emulator, no account): example readings so every screen has something to draw. */
@@ -99,6 +99,22 @@ class MainActivity : AppCompatActivity() {
         todayLines = listOf(
             LineChartView.Line("Solar", getColor(R.color.chart_solar), xs, solar, true),
             LineChartView.Line("Home", getColor(R.color.chart_home), xs, home, false))
+        // Example forecast: a sunny today and a cloudier tomorrow.
+        prefs.fcEnabled = true; prefs.fcSource = FcSource.FORECAST_SOLAR
+        prefs.fcLat = -25.75; prefs.fcLon = 28.19; prefs.fcPlace = "Pretoria, South Africa"; prefs.fcKwp = 8.2
+        val zone = java.time.ZoneId.systemDefault()
+        val pts = ArrayList<FcPoint>()
+        for (day in 0..1) {
+            val start = LocalDate.now().plusDays(day.toLong()).atStartOfDay(zone).toInstant().toEpochMilli()
+            for (q in 1..96) {
+                val h = q / 4f
+                var kw = if (h in 5.9f..19.1f) (4.4f * Math.pow(kotlin.math.sin((h - 5.9f) / 13.2f * Math.PI.toFloat()).toDouble(), 1.3).toFloat()) else 0f
+                if (day == 1) kw *= 1f - 0.55f * ((h - 11.5f) / 2f).coerceIn(0f, 1f)
+                pts.add(FcPoint(start + q * 15 * 60_000L, kw, kw / 4f))
+            }
+        }
+        prefs.fcCache = SolarForecast(pts, now, FcSource.FORECAST_SOLAR).toJson()
+        prefs.fcConfig = Forecasts.config(prefs)
         renderHome()
         renderTodayStats()
     }
@@ -166,6 +182,16 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.homePicker).setOnClickListener { openPicker() }
         flow.onPartTapped = { openDetail(it) }
         findViewById<View>(R.id.homeTodayMore).setOnClickListener { showPage(R.id.navHistory) }
+        findViewById<View>(R.id.homeForecastCard).setOnClickListener { openForecast() }
+        findViewById<View>(R.id.fcMore).setOnClickListener { openForecast() }
+        findViewById<View>(R.id.fcHintSetUp).setOnClickListener {
+            showPage(R.id.navSettings)
+            findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.fcSwitch).isChecked = true
+        }
+        findViewById<View>(R.id.fcHintClose).setOnClickListener {
+            prefs.fcHintDismissed = true
+            renderForecast()
+        }
         findViewById<LineChartView>(R.id.homeToday).apply { unit = "kW"; showNow = true }
         findViewById<View>(R.id.homeUpdateButton).setOnClickListener {
             startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(UpdateCheck.DOWNLOAD)))
@@ -195,6 +221,7 @@ class MainActivity : AppCompatActivity() {
             renderHome()
             renderWidgetPreviews()
             loadTodayStats()
+            loadForecast()
             swipe.isRefreshing = false
         }
     }
@@ -259,20 +286,199 @@ class MainActivity : AppCompatActivity() {
         val card = findViewById<View>(R.id.homeTodayCard)
         if (todayLines.isEmpty()) { card.visibility = View.GONE; return }
         card.visibility = View.VISIBLE
-        findViewById<LineChartView>(R.id.homeToday).setLines(todayLines)
+        val lines = todayLines + listOfNotNull(forecastRestOfToday())
+        findViewById<LineChartView>(R.id.homeToday).setLines(lines)
         val legend = android.text.SpannableStringBuilder()
-        todayLines.forEach { l ->
+        lines.forEach { l ->
             if (legend.isNotEmpty()) legend.append("   ")
             val start = legend.length
-            legend.append("●")
+            legend.append(if (l.dashed) "┄" else "●")
             legend.setSpan(android.text.style.ForegroundColorSpan(l.color), start, legend.length, 0)
             legend.append(" ").append(l.title)
         }
         findViewById<TextView>(R.id.homeTodayLegend).text = legend
     }
 
+    // ---------------- Solar forecast ----------------
+
+    private fun loadForecast() {
+        if (!Forecasts.isSetUp(prefs)) { renderForecast(); return }
+        lifecycleScope.launch {
+            Forecasts.refresh(this@MainActivity)
+            renderForecast()
+            renderTodayChart()
+            renderForecastSettingsStatus()
+        }
+    }
+
+    /** Solar so far today (from today's totals), or null if not known yet. */
+    private fun solarSoFar(): Float? {
+        val j = prefs.todayStats?.let { runCatching { org.json.JSONObject(it) }.getOrNull() } ?: return null
+        if (j.optString("date") != LocalDate.now().toString() || !j.has("solar")) return null
+        return j.optDouble("solar").toFloat()
+    }
+
+    /** What today should add up to: actual so far plus the forecast for the rest of the day. */
+    private fun todayExpected(f: SolarForecast): Float =
+        solarSoFar()?.let { it + f.remainingToday() } ?: f.kwh(LocalDate.now())
+
+    private fun forecastRestOfToday(): LineChartView.Line? {
+        val f = Forecasts.cached(prefs) ?: return null
+        val now = System.currentTimeMillis()
+        val pts = f.dayPoints(LocalDate.now()).filter { it.t > now - 30 * 60_000L }
+        if (pts.size < 2 || pts.all { it.kw <= 0f }) return null
+        return LineChartView.Line("Forecast", getColor(R.color.chart_solar),
+            pts.map { f.hour(it) }.toFloatArray(), pts.map { it.kw }.toFloatArray(), false, dashed = true)
+    }
+
+    private fun hhmm(t: java.time.LocalTime) = t.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+
+    private fun renderForecast() {
+        val card = findViewById<View>(R.id.homeForecastCard)
+        val hint = findViewById<View>(R.id.fcHintCard)
+        hint.visibility = if (!prefs.fcEnabled && !prefs.fcHintDismissed && prefs.snapshot != null) View.VISIBLE else View.GONE
+        val f = Forecasts.cached(prefs)
+        if (!prefs.fcEnabled) { card.visibility = View.GONE; return }
+        card.visibility = View.VISIBLE
+        val status = findViewById<TextView>(R.id.fcStatus)
+        val todayV = findViewById<TextView>(R.id.fcTodayValue)
+        val tomorrowV = findViewById<TextView>(R.id.fcTomorrowValue)
+        val tip = findViewById<View>(R.id.fcTipCard)
+        if (f == null) {
+            todayV.text = "--"; tomorrowV.text = "--"
+            findViewById<TextView>(R.id.fcTodaySub).text = ""
+            findViewById<TextView>(R.id.fcTomorrowSub).text = ""
+            findViewById<View>(R.id.fcTodayBar).visibility = View.GONE
+            tip.visibility = View.GONE
+            status.visibility = View.VISIBLE
+            status.text = when {
+                !Forecasts.isSetUp(prefs) -> "Finish setting up the forecast in Settings."
+                prefs.fcError != null -> "⚠ ${prefs.fcError}"
+                else -> "Getting the forecast…"
+            }
+            return
+        }
+        val today = LocalDate.now(); val tomorrow = today.plusDays(1)
+        val expected = todayExpected(f)
+        val soFar = solarSoFar()
+        todayV.text = "%.0f kWh".format(expected)
+        val bar = findViewById<com.google.android.material.progressindicator.LinearProgressIndicator>(R.id.fcTodayBar)
+        if (soFar != null && expected > 0f) {
+            bar.visibility = View.VISIBLE
+            bar.progress = (100 * soFar / expected).roundToInt().coerceIn(0, 100)
+            findViewById<TextView>(R.id.fcTodaySub).text = "%.1f kWh so far".format(soFar)
+        } else {
+            bar.visibility = View.GONE
+            findViewById<TextView>(R.id.fcTodaySub).text = "expected"
+        }
+        val tk = if (f.has(tomorrow)) f.kwh(tomorrow) else null
+        tomorrowV.text = tk?.let { "%.0f kWh".format(it) } ?: "--"
+        findViewById<TextView>(R.id.fcTomorrowSub).text = when {
+            tk == null -> "Not available yet"
+            expected <= 0f -> ""
+            tk < expected * 0.8f -> "%.0f%% less than today".format((1 - tk / expected) * 100)
+            tk > expected * 1.2f -> "%.0f%% more than today".format((tk / expected - 1) * 100)
+            else -> "About the same as today"
+        }
+        findViewById<ImageView>(R.id.fcTomorrowIcon).setImageResource(
+            if (tk != null && tk < expected * 0.6f) R.drawable.ic_cloud else R.drawable.ic_sun)
+
+        // A tip when tomorrow is clearly weaker or stronger than today.
+        val remaining = f.remainingToday()
+        val tipText = when {
+            tk != null && tk < expected * 0.75f && remaining >= 1f ->
+                f.lastStrong()?.let { "Tomorrow looks weaker. Run heavy appliances like the washing machine or pool pump today, before about ${hhmm(it)}." }
+            tk != null && tk > expected * 1.25f ->
+                f.bestWindow(tomorrow)?.let { (a, b) -> "Tomorrow looks sunnier. Heavy jobs can wait until tomorrow, ideally ${hhmm(a)} to ${hhmm(b)}." }
+            else -> null
+        }
+        tip.visibility = if (tipText != null) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.fcTip).text = tipText
+        val err = prefs.fcError
+        status.visibility = if (err != null) View.VISIBLE else View.GONE
+        status.text = err?.let { "⚠ $it Showing the forecast from ${time(f.fetchedAt)}." }
+    }
+
+    /** Bottom sheet: the next days, and one day hour by hour. */
+    private fun openForecast() {
+        val f = Forecasts.cached(prefs)
+        if (f == null) { showPage(R.id.navSettings); return }
+        val dialog = BottomSheetDialog(this)
+        val v = LayoutInflater.from(this).inflate(R.layout.sheet_forecast, null)
+        dialog.setContentView(v)
+        dialog.behavior.skipCollapsed = true
+        dialog.behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+        v.findViewById<View>(R.id.fcsClose).setOnClickListener { dialog.dismiss() }
+        val chart = v.findViewById<LineChartView>(R.id.fcsChart).apply { unit = "kW" }
+        val days = f.days().filter { f.has(it) }
+        val today = LocalDate.now()
+        fun dayName(d: LocalDate) = when (d) {
+            today -> "Today"; today.plusDays(1) -> "Tomorrow"
+            else -> d.format(java.time.format.DateTimeFormatter.ofPattern("EEE"))
+        }
+        fun kwhFor(d: LocalDate) = if (d == today) todayExpected(f) else f.kwh(d)
+        fun show(d: LocalDate) {
+            val k = kwhFor(d)
+            v.findViewById<TextView>(R.id.fcsTitle).text =
+                if (d == today) "%.0f kWh expected today".format(k) else "%.0f kWh %s".format(k, dayName(d).lowercase().let { if (d == today.plusDays(1)) it else "on ${dayName(d)}" })
+            v.findViewById<TextView>(R.id.fcsChartTitle).text = "${dayName(d)}, hour by hour"
+            val pts = f.dayPoints(d)
+            val xs = pts.map { f.hour(it) }.toFloatArray()
+            val hasRange = pts.any { !it.lo.isNaN() }
+            val lines = ArrayList<LineChartView.Line>()
+            if (d == today) {
+                todayLines.firstOrNull { it.title == "Solar" }?.let { lines.add(it) }
+                val now = System.currentTimeMillis()
+                val rest = pts.filter { it.t > now - 30 * 60_000L }
+                if (rest.size >= 2) lines.add(LineChartView.Line("Forecast", getColor(R.color.chart_solar),
+                    rest.map { f.hour(it) }.toFloatArray(), rest.map { it.kw }.toFloatArray(), false, dashed = true,
+                    lo = if (hasRange) rest.map { it.lo }.toFloatArray() else null, hi = if (hasRange) rest.map { it.hi }.toFloatArray() else null))
+                chart.showNow = true
+            } else {
+                lines.add(LineChartView.Line("Forecast", getColor(R.color.chart_solar), xs, pts.map { it.kw }.toFloatArray(), true,
+                    lo = if (hasRange) pts.map { it.lo }.toFloatArray() else null, hi = if (hasRange) pts.map { it.hi }.toFloatArray() else null))
+                chart.showNow = false
+            }
+            chart.emptyText = "No forecast for this day"
+            chart.setLines(lines)
+            v.findViewById<TextView>(R.id.fcsLegend).text = listOfNotNull(
+                if (d == today && lines.size > 1) "Solid: actual so far · dashed: forecast" else null,
+                if (hasRange) "Shaded: likely range" else null).joinToString(" · ")
+            val tiles = v.findViewById<LinearLayout>(R.id.fcsTiles)
+            tiles.removeAllViews()
+            f.bestWindow(d)?.let { (a, b) -> stat(tiles, "Best hours", "${hhmm(a)} to ${hhmm(b)}") }
+            f.peak(d)?.let { p ->
+                val at = java.time.Instant.ofEpochMilli(p.t).atZone(java.time.ZoneId.systemDefault()).toLocalTime()
+                stat(tiles, "Peak", "%.1f kW".format(p.kw))
+                (tiles.getChildAt(tiles.childCount - 1).findViewById<TextView>(R.id.statSub)).apply { text = "around ${hhmm(at)}"; visibility = View.VISIBLE }
+            }
+        }
+        val chips = v.findViewById<com.google.android.material.chip.ChipGroup>(R.id.fcsDays)
+        days.forEach { d ->
+            val chip = com.google.android.material.chip.Chip(this).apply {
+                setChipDrawable(com.google.android.material.chip.ChipDrawable.createFromAttributes(
+                    this@MainActivity, null, 0, com.google.android.material.R.style.Widget_Material3_Chip_Filter))
+                id = View.generateViewId()
+                text = "${dayName(d)} · %.0f kWh".format(kwhFor(d))
+                isCheckable = true
+                setOnClickListener { isChecked = true; show(d) }
+            }
+            chips.addView(chip)
+        }
+        val start = if (days.contains(today.plusDays(1))) today.plusDays(1) else days.firstOrNull() ?: today
+        (chips.getChildAt(days.indexOf(start).coerceAtLeast(0)) as? com.google.android.material.chip.Chip)?.isChecked = true
+        show(start)
+        v.findViewById<TextView>(R.id.fcsFooter).text = when (f.source) {
+            FcSource.FORECAST_SOLAR -> "Forecast from Forecast.Solar, updated ${time(f.fetchedAt)}. For %.1f kW of panels facing %s at %d°."
+                .format(prefs.fcKwp, prefs.fcFacing.label.lowercase(), prefs.fcTilt)
+            FcSource.SOLCAST -> "Forecast from Solcast for your rooftop site, updated ${time(f.fetchedAt)}."
+        }
+        dialog.show()
+    }
+
     private fun renderTodayStats() {
         renderTodayChart()
+        renderForecast()
         val box = findViewById<LinearLayout>(R.id.homeStats)
         val j = prefs.todayStats?.let { runCatching { org.json.JSONObject(it) }.getOrNull() }
         box.removeAllViews()
@@ -763,6 +969,8 @@ class MainActivity : AppCompatActivity() {
         battery.setOnFocusChangeListener { _, has -> if (!has) saveBattery() }
         battery.setOnEditorActionListener { v, _, _ -> saveBattery(); v.clearFocus(); false }
 
+        setUpForecastSettings()
+
         val version = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "" }
         findViewById<TextView>(R.id.setAbout).text =
             "Version $version · Unofficial app, not affiliated with Sunsynk. Your password is stored encrypted on this phone and only sent to Sunsynk."
@@ -804,7 +1012,187 @@ class MainActivity : AppCompatActivity() {
             prefs.server == Server.DEYE -> "Deye Cloud doesn't report battery size; enter yours for time estimates"
             else -> "Sunsynk didn't report one; enter yours for time estimates"
         }
+        renderForecastSettings()
         binding = false
+    }
+
+    // ---------------- Solar forecast settings ----------------
+
+    private val locationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) useMyLocation() else Toast.makeText(this, "Type your town instead", Toast.LENGTH_LONG).show()
+    }
+
+    private fun setUpForecastSettings() {
+        findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.fcSwitch).setOnCheckedChangeListener { _, on ->
+            if (binding) return@setOnCheckedChangeListener
+            prefs.fcEnabled = on
+            if (on) prefs.fcHintDismissed = true
+            renderForecastSettings(); forecastChanged()
+        }
+        findViewById<MaterialButtonToggleGroup>(R.id.fcSourceGroup).addOnButtonCheckedListener { _, id, checked ->
+            if (binding || !checked) return@addOnButtonCheckedListener
+            prefs.fcSource = if (id == R.id.fcSrcSolcast) FcSource.SOLCAST else FcSource.FORECAST_SOLAR
+            renderForecastSettings(); forecastChanged()
+        }
+        findViewById<View>(R.id.fcLocationBtn).setOnClickListener { askLocation() }
+        findViewById<View>(R.id.fcFacingBtn).setOnClickListener {
+            val all = Facing.entries
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle("Which way do your panels face?")
+                .setSingleChoiceItems(all.map { it.label }.toTypedArray(), all.indexOf(prefs.fcFacing)) { d, i ->
+                    prefs.fcFacing = all[i]; d.dismiss(); renderForecastSettings(); forecastChanged()
+                }
+                .setNegativeButton("Cancel", null).show()
+        }
+        val tilt = findViewById<Slider>(R.id.fcTilt)
+        tilt.addOnChangeListener { _, v, _ -> findViewById<TextView>(R.id.fcTiltText).text = "${v.toInt()}°" }
+        tilt.addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
+            override fun onStartTrackingTouch(slider: Slider) {}
+            override fun onStopTrackingTouch(slider: Slider) { prefs.fcTilt = slider.value.toInt(); forecastChanged() }
+        })
+        fun saveText(edit: TextInputEditText, save: (String) -> Unit) {
+            edit.setOnFocusChangeListener { _, has -> if (!has) { save(edit.text?.toString().orEmpty().trim()); forecastChanged() } }
+            edit.setOnEditorActionListener { e, _, _ -> e.clearFocus(); false }
+        }
+        saveText(findViewById(R.id.fcKwp)) { t ->
+            val v = t.replace(',', '.').toFloatOrNull()
+            prefs.fcKwp = if (v != null && v in 0.1f..1000f) v else 0f
+        }
+        saveText(findViewById(R.id.fcKey)) { prefs.solcastKey = it }
+        saveText(findViewById(R.id.fcSite)) { prefs.solcastSite = it }
+    }
+
+    /** Settings changed: fetch a new forecast straight away. */
+    private fun forecastChanged() {
+        renderForecastSettingsStatus()
+        renderForecast()
+        if (!Forecasts.isSetUp(prefs)) return
+        lifecycleScope.launch {
+            findViewById<TextView>(R.id.fcSettingsStatus).text = "Getting the forecast…"
+            Forecasts.refresh(this@MainActivity, force = true)
+            renderForecastSettingsStatus(); renderForecast(); renderTodayChart()
+        }
+    }
+
+    private fun renderForecastSettings() {
+        val wasBinding = binding
+        binding = true
+        findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.fcSwitch).isChecked = prefs.fcEnabled
+        findViewById<View>(R.id.fcOptions).visibility = if (prefs.fcEnabled) View.VISIBLE else View.GONE
+        val solcast = prefs.fcSource == FcSource.SOLCAST
+        findViewById<MaterialButtonToggleGroup>(R.id.fcSourceGroup).check(if (solcast) R.id.fcSrcSolcast else R.id.fcSrcFs)
+        findViewById<View>(R.id.fcFsGroup).visibility = if (solcast) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.fcSolcastGroup).visibility = if (solcast) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.fcSourceNote).text = if (solcast)
+            "Solcast is often more accurate. Make a free home account at toolkit.solcast.com.au, add your roof there, then copy your API key and the rooftop site ID here. The free plan allows 10 updates a day, so the app checks every 3 hours."
+            else "Forecast.Solar needs no account. It covers today and tomorrow and updates hourly."
+        findViewById<TextView>(R.id.fcLocationText).text = when {
+            prefs.fcLat.isNaN() -> "Not set"
+            prefs.fcPlace.isNotBlank() -> prefs.fcPlace
+            else -> "%.2f, %.2f".format(prefs.fcLat, prefs.fcLon)
+        }
+        findViewById<TextView>(R.id.fcFacingText).text = prefs.fcFacing.label +
+            if (prefs.fcFacing == Facing.N) " (most roofs in South Africa)" else ""
+        val tilt = findViewById<Slider>(R.id.fcTilt)
+        tilt.value = (prefs.fcTilt / 5 * 5).toFloat().coerceIn(0f, 60f)
+        findViewById<TextView>(R.id.fcTiltText).text = "${prefs.fcTilt}°"
+        val kwp = findViewById<TextInputEditText>(R.id.fcKwp)
+        if (!kwp.hasFocus()) kwp.setText(if (prefs.fcKwp > 0) "%.1f".format(prefs.fcKwp) else "")
+        val key = findViewById<TextInputEditText>(R.id.fcKey)
+        if (!key.hasFocus()) key.setText(prefs.solcastKey)
+        val site = findViewById<TextInputEditText>(R.id.fcSite)
+        if (!site.hasFocus()) site.setText(prefs.solcastSite)
+        renderForecastSettingsStatus()
+        binding = wasBinding
+    }
+
+    private fun renderForecastSettingsStatus() {
+        val t = findViewById<TextView>(R.id.fcSettingsStatus)
+        val f = Forecasts.cached(prefs)
+        t.text = when {
+            !prefs.fcEnabled -> ""
+            !Forecasts.isSetUp(prefs) -> if (prefs.fcSource == FcSource.SOLCAST) "Add your Solcast API key and rooftop site ID."
+                else "Add your location and panel size to get a forecast."
+            prefs.fcError != null -> "⚠ ${prefs.fcError}"
+            f != null -> "Forecast updated ${time(f.fetchedAt)}: about %.0f kWh tomorrow.".format(f.kwh(LocalDate.now().plusDays(1)))
+            else -> ""
+        }
+    }
+
+    /** Town name or "lat, lon", or the phone's rough location. */
+    private fun askLocation() {
+        val input = TextInputEditText(this).apply {
+            hint = "Town, or latitude, longitude"
+            setText(prefs.fcPlace)
+            setSingleLine()
+        }
+        val box = android.widget.FrameLayout(this).apply {
+            val pad = (20 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, 0)
+            addView(input)
+        }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle("Where are your panels?")
+            .setMessage("Rounded to about 1 km. Only used for the forecast.")
+            .setView(box)
+            .setPositiveButton("Save") { _, _ -> lookUpPlace(input.text?.toString().orEmpty().trim()) }
+            .setNeutralButton("Use my location") { _, _ ->
+                if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) useMyLocation()
+                else locationPermission.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun setForecastLocation(lat: Double, lon: Double, place: String) {
+        prefs.fcLat = lat; prefs.fcLon = lon; prefs.fcPlace = place
+        renderForecastSettings(); forecastChanged()
+    }
+
+    private fun lookUpPlace(text: String) {
+        if (text.isBlank()) return
+        val nums = Regex("""(-?\d+(?:[.,]\d+)?)\s*[,; ]\s*(-?\d+(?:[.,]\d+)?)""").matchEntire(text)
+        if (nums != null) {
+            val lat = nums.groupValues[1].replace(',', '.').toDouble()
+            val lon = nums.groupValues[2].replace(',', '.').toDouble()
+            if (lat in -90.0..90.0 && lon in -180.0..180.0) { setForecastLocation(lat, lon, ""); return }
+        }
+        lifecycleScope.launch {
+            val hit = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    @Suppress("DEPRECATION")
+                    android.location.Geocoder(this@MainActivity).getFromLocationName(text, 1)?.firstOrNull()
+                }.getOrNull()
+            }
+            if (hit == null) Toast.makeText(this@MainActivity, "Couldn't find \"$text\". Try a nearby town or latitude, longitude.", Toast.LENGTH_LONG).show()
+            else setForecastLocation(hit.latitude, hit.longitude, listOfNotNull(hit.locality ?: hit.subAdminArea, hit.countryName).joinToString(", ").ifBlank { text })
+        }
+    }
+
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun useMyLocation() {
+        val lm = getSystemService(android.location.LocationManager::class.java)
+        fun got(loc: android.location.Location?) {
+            if (loc == null) { Toast.makeText(this, "Couldn't get your location. Type your town instead.", Toast.LENGTH_LONG).show(); return }
+            lifecycleScope.launch {
+                val name = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        @Suppress("DEPRECATION")
+                        android.location.Geocoder(this@MainActivity).getFromLocation(loc.latitude, loc.longitude, 1)?.firstOrNull()
+                            ?.let { listOfNotNull(it.locality ?: it.subAdminArea, it.countryName).joinToString(", ") }
+                    }.getOrNull().orEmpty()
+                }
+                setForecastLocation(loc.latitude, loc.longitude, name)
+            }
+        }
+        val last = listOf(android.location.LocationManager.NETWORK_PROVIDER, android.location.LocationManager.PASSIVE_PROVIDER,
+            android.location.LocationManager.GPS_PROVIDER)
+            .mapNotNull { p -> runCatching { lm.getLastKnownLocation(p) }.getOrNull() }
+            .maxByOrNull { it.time }
+        if (last != null || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) { got(last); return }
+        val provider = if (lm.isProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER))
+            android.location.LocationManager.NETWORK_PROVIDER else android.location.LocationManager.GPS_PROVIDER
+        runCatching { lm.getCurrentLocation(provider, null, mainExecutor) { got(it) } }.onFailure { got(null) }
     }
 
     private fun time(ms: Long): String = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(ms))
