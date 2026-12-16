@@ -57,6 +57,7 @@ object Alerts {
                         "Running on battery: ${s.socText}." + (est?.let { " $it." } ?: ""))
                 }
             } else if (was == false && gridUp) {
+                if (p.gridOffSince > 0) { p.lastOutageStart = p.gridOffSince; p.lastOutageEnd = now }
                 if (p.alertGridBack) {
                     val off = if (p.gridOffSince > 0) " after ${Insights.duration((now - p.gridOffSince) / 3_600_000.0)}" else ""
                     notify(context, 3, "Grid power is back", "The grid came back$off. Battery at ${s.socText}.")

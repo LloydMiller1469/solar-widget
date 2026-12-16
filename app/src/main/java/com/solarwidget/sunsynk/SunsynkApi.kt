@@ -13,7 +13,8 @@ import javax.crypto.Cipher
 /** The two Sunsynk cloud regions the Sunsynk Connect app can use. */
 enum class Server(val host: String, val source: String, val label: String) {
     SUNSYNK("api.sunsynk.net", "sunsynk", "Sunsynk (sunsynk.net)"),
-    INTELESS("pv.inteless.com", "elinter", "E-Linter / Inteless (pv.inteless.com)");
+    INTELESS("pv.inteless.com", "elinter", "E-Linter / Inteless (pv.inteless.com)"),
+    DEYE("eu1-developer.deyecloud.com", "deye", "Deye Cloud");
 
     companion object {
         fun fromName(name: String?): Server = entries.firstOrNull { it.name == name } ?: SUNSYNK
@@ -40,7 +41,7 @@ class AuthException(message: String) : IOException(message)
 
 data class Token(val accessToken: String, val expiresAtMillis: Long)
 
-data class Plant(val id: Long, val name: String, val info: String = "")
+data class Plant(val id: Long, val name: String, val info: String = "", val sn: String = "")
 
 /**
  * Small client for the (unofficial) Sunsynk Connect cloud API — the same one the
@@ -49,13 +50,13 @@ data class Plant(val id: Long, val name: String, val info: String = "")
  *   2. RSA-encrypt the password with that key
  *   3. POST /oauth/token/new      (signed again) -> bearer token
  */
-class SunsynkApi(private val server: Server) {
+class SunsynkApi(private val server: Server) : SolarCloud {
 
     private val base = "https://${server.host}"
 
     // ---------- Login ----------
 
-    fun login(username: String, password: String): Token {
+    override fun login(username: String, password: String): Token {
         val source = server.source
 
         // Step 1: public key
@@ -98,7 +99,7 @@ class SunsynkApi(private val server: Server) {
 
     // ---------- Data ----------
 
-    fun plants(token: String): List<Plant> {
+    override fun plants(token: String): List<Plant> {
         val json = request("GET", "$base/api/v1/plants?page=1&limit=20&name=&status=", token)
         checkOk(json)
         val infos = json.optJSONObject("data")?.optJSONArray("infos") ?: return emptyList()
@@ -115,7 +116,7 @@ class SunsynkApi(private val server: Server) {
     }
 
     /** Live power flow — the same numbers as the flow diagram in the app. */
-    fun snapshot(token: String, plant: Plant): Snapshot {
+    override fun snapshot(token: String, plant: Plant): Snapshot {
         val flowJson = request("GET", "$base/api/v1/plant/energy/${plant.id}/flow", token)
         checkOk(flowJson)
         val f = flowJson.optJSONObject("data") ?: throw IOException("No flow data returned")
@@ -150,7 +151,7 @@ class SunsynkApi(private val server: Server) {
     }
 
     /** Day (5-minute power), month (daily kWh), year (monthly kWh) or total (yearly kWh) series. */
-    fun history(token: String, plantId: Long, period: Period, date: String?): List<HistSeries> {
+    override fun history(token: String, plantId: Long, period: Period, date: String?): List<HistSeries> {
         val q = StringBuilder("lan=en&id=$plantId")
         if (date != null) q.append("&date=").append(date)
         val json = request("GET", "$base/api/v1/plant/energy/$plantId/${period.path}?$q", token)
@@ -175,6 +176,80 @@ class SunsynkApi(private val server: Server) {
             out.add(HistSeries(label, info.optString("unit", ""), Role.of(label), keys, values.copyOf(n)))
         }
         return out
+    }
+
+    override val supportsGridStatus get() = true
+    override val supportsBatterySize get() = true
+
+    override fun deviceId(token: String, plant: Plant): String? = inverterSn(token, plant.id)
+
+    override fun extras(token: String, plant: Plant, wantGrid: Boolean, wantUpdate: Boolean, wantBattery: Boolean): Extras {
+        val sn = plant.sn.ifBlank { return Extras() }
+        return Extras(
+            gridUp = if (wantGrid) runCatching { gridUp(token, sn) }.getOrNull() else null,
+            lastUpdate = if (wantUpdate) runCatching { lastUpdate(token, sn) }.getOrNull() else null,
+            batteryKwh = if (wantBattery) runCatching { batteryKwh(token, sn) }.getOrNull() else null
+        )
+    }
+
+    /** Per-part details from the inverter's realtime endpoints. */
+    override fun details(token: String, plant: Plant, part: Part): Details {
+        val sn = plant.sn.ifBlank { return Details() }
+        fun data(path: String): org.json.JSONObject? {
+            val j = request("GET", "$base$path", token)
+            return if (isSuccess(j)) j.optJSONObject("data") else null
+        }
+        fun num(o: org.json.JSONObject?, vararg keys: String): Double? {
+            if (o == null) return null
+            for (k in keys) { val v = o.optDouble(k, Double.NaN); if (!v.isNaN()) return v }
+            return null
+        }
+        fun kwh(v: Double?) = v?.let { "%.1f kWh".format(it) }
+        val rows = ArrayList<DetailRow>()
+        fun add(label: String, value: String?, sub: String = "") { if (value != null) rows.add(DetailRow(label, value, sub)) }
+        when (part) {
+            Part.SOLAR -> {
+                val d = data("/api/v1/inverter/$sn/realtime/input")
+                val strings = ArrayList<PvString>()
+                d?.optJSONArray("pvIV")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        val w = o.optDouble("ppv", 0.0).toFloat()
+                        val v = o.optDouble("vpv", 0.0).toFloat()
+                        if (w <= 0f && v <= 0f) continue
+                        strings.add(PvString("Panels ${o.optInt("pvNo", i + 1)} (PV${o.optInt("pvNo", i + 1)})", v, o.optDouble("ipv", 0.0).toFloat(), w))
+                    }
+                }
+                add("Made today", kwh(num(d, "etoday")))
+                add("Made in total", num(d, "etotal")?.let { if (it >= 1000) "%.1f MWh".format(it / 1000) else "%.0f kWh".format(it) })
+                return Details(rows, strings)
+            }
+            Part.BATTERY -> {
+                val d = data("/api/v1/inverter/battery/$sn/realtime?sn=$sn&lan=en")
+                add("Voltage", num(d, "voltage")?.let { "%.1f V".format(it) })
+                add("Current", num(d, "current")?.let { "%.1f A".format(kotlin.math.abs(it)) })
+                add("Temperature", num(d, "temp", "bmsTemp")?.let { "%.0f °C".format(it) })
+                add("Charged today", kwh(num(d, "etodayChg")))
+                add("Discharged today", kwh(num(d, "etodayDischg")))
+            }
+            Part.GRID -> {
+                val d = data("/api/v1/inverter/grid/$sn/realtime?sn=$sn")
+                val volt = d?.optJSONArray("vip")?.optJSONObject(0)?.optDouble("volt", Double.NaN)?.takeIf { !it.isNaN() }
+                add("Voltage", volt?.let { "%.0f V".format(it) })
+                add("Frequency", num(d, "fac")?.let { "%.1f Hz".format(if (it > 100) it / 100 else it) })
+                add("Bought today", kwh(num(d, "etodayFrom")))
+                add("Sold today", kwh(num(d, "etodayTo")))
+            }
+            Part.HOME -> {
+                val d = data("/api/v1/inverter/load/$sn/realtime?sn=$sn")
+                add("Used today", kwh(num(d, "dailyUsed")))
+                val total = num(d, "totalPower")
+                val backup = num(d, "upsPowerTotal")
+                add("Backup circuit", backup?.let { Snapshot.power(it) }, "essential loads")
+                if (total != null && backup != null && total >= backup) add("Other circuits", Snapshot.power(total - backup), "off during outages")
+            }
+        }
+        return Details(rows)
     }
 
     /** Serial number of the plant's first inverter (needed for grid and battery details). */

@@ -141,6 +141,7 @@ class MainActivity : AppCompatActivity() {
         swipe.setOnRefreshListener { refreshHome() }
         findViewById<MaterialButton>(R.id.homeRefresh).setOnClickListener { swipe.isRefreshing = true; refreshHome() }
         findViewById<View>(R.id.homePicker).setOnClickListener { openPicker() }
+        flow.onPartTapped = { openDetail(it) }
         findViewById<View>(R.id.homeUpdateButton).setOnClickListener {
             startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(UpdateCheck.DOWNLOAD)))
         }
@@ -227,6 +228,162 @@ class MainActivity : AppCompatActivity() {
         box.addView(v, lp)
     }
 
+    /** Bottom sheet with more about solar, battery, grid or home. */
+    private fun openDetail(part: Part) {
+        val dialog = BottomSheetDialog(this)
+        val v = LayoutInflater.from(this).inflate(R.layout.sheet_detail, null)
+        dialog.setContentView(v)
+        dialog.behavior.skipCollapsed = true
+        dialog.behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+        v.findViewById<View>(R.id.detClose).setOnClickListener { dialog.dismiss() }
+
+        val (icon, bgAttr, fgAttr) = when (part) {
+            Part.SOLAR -> Triple(R.drawable.ic_sun, com.google.android.material.R.attr.colorTertiaryContainer, com.google.android.material.R.attr.colorOnTertiaryContainer)
+            Part.BATTERY -> Triple(R.drawable.ic_battery, com.google.android.material.R.attr.colorPrimaryContainer, com.google.android.material.R.attr.colorOnPrimaryContainer)
+            Part.GRID -> Triple(R.drawable.ic_grid, com.google.android.material.R.attr.colorSurfaceContainerHighest, com.google.android.material.R.attr.colorOnSurfaceVariant)
+            Part.HOME -> Triple(R.drawable.ic_home, com.google.android.material.R.attr.colorSecondaryContainer, com.google.android.material.R.attr.colorOnSecondaryContainer)
+        }
+        v.findViewById<View>(R.id.detIconBg).backgroundTintList = ColorStateList.valueOf(MaterialColors.getColor(v, bgAttr))
+        v.findViewById<ImageView>(R.id.detIcon).apply {
+            setImageResource(icon)
+            imageTintList = ColorStateList.valueOf(MaterialColors.getColor(v, fgAttr))
+        }
+        v.findViewById<TextView>(R.id.detTitle).text = part.title
+
+        // Header from the latest reading, straight away
+        val s = prefs.snapshot
+        val value = v.findViewById<TextView>(R.id.detValue)
+        val sub = v.findViewById<TextView>(R.id.detSub)
+        fun showSub(t: String?) { sub.text = t; sub.visibility = if (t.isNullOrBlank()) View.GONE else View.VISIBLE }
+        val cloud = prefs.cloud()
+        when (part) {
+            Part.SOLAR -> value.text = s?.let { "${Snapshot.power(it.pvW)} now" } ?: "--"
+            Part.BATTERY -> {
+                value.text = s?.let { "${it.socText} · " + when { it.charging -> "charging"; it.discharging -> "discharging"; else -> "idle" } } ?: "--"
+                showSub(s?.let { Insights.estimate(it, prefs.batteryKwh)?.let { e -> "$e (${Snapshot.power(it.battW)})" } })
+            }
+            Part.GRID -> {
+                val up = prefs.gridUp
+                value.text = when {
+                    up == false -> "Off"
+                    s == null -> "--"
+                    s.importing -> "Buying ${Snapshot.power(s.gridW)}"
+                    s.exporting -> "Selling ${Snapshot.power(s.gridW)}"
+                    else -> if (up == true) "On · idle" else "Idle"
+                }
+                showSub(when (up) {
+                    false -> "Grid power is off" + (if (prefs.gridOffSince > 0) " since ${time(prefs.gridOffSince)}" else "") + "."
+                    true -> "Grid power is on."
+                    null -> null
+                })
+            }
+            Part.HOME -> value.text = s?.let { "${Snapshot.power(it.loadW)} now" } ?: "--"
+        }
+
+        // Grid: last outage, tracked by the app
+        if (part == Part.GRID) {
+            val note = v.findViewById<TextView>(R.id.detNote)
+            note.visibility = View.VISIBLE
+            note.text = when {
+                !cloud.supportsGridStatus -> "Grid on/off status isn't available from Deye Cloud."
+                prefs.lastOutageStart > 0 -> {
+                    val start = prefs.lastOutageStart; val end = prefs.lastOutageEnd
+                    val day = java.time.Instant.ofEpochMilli(start).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                    val dayText = when (day) {
+                        LocalDate.now() -> "Today"
+                        LocalDate.now().minusDays(1) -> "Yesterday"
+                        else -> day.format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM"))
+                    }
+                    "Last outage: $dayText, ${time(start)} to ${time(end)} (${Insights.duration((end - start) / 3_600_000.0)})"
+                }
+                else -> "No outages recorded yet. The app keeps track of them from now on."
+            }
+        }
+
+        dialog.show()
+        lifecycleScope.launch {
+            val details = try { repo.details(part) } catch (e: Exception) { Details() }
+            val day = try { repo.history(HistoryDate(Period.DAY, LocalDate.now())) } catch (e: Exception) { emptyList() }
+            v.findViewById<View>(R.id.detLoading).visibility = View.GONE
+
+            // Panel strings (solar)
+            val box = v.findViewById<LinearLayout>(R.id.detStrings)
+            val total = details.strings.sumOf { it.watts.toDouble() }.toFloat().coerceAtLeast(1f)
+            for (st in details.strings) {
+                val row = LayoutInflater.from(this@MainActivity).inflate(R.layout.item_string, box, false)
+                row.findViewById<TextView>(R.id.strName).text = st.name
+                row.findViewById<TextView>(R.id.strWatts).text = Snapshot.power(st.watts.toDouble())
+                row.findViewById<com.google.android.material.progressindicator.LinearProgressIndicator>(R.id.strShare)
+                    .setProgressCompat((st.watts / total * 100).roundToInt(), false)
+                row.findViewById<TextView>(R.id.strVa).text = "%.0f V · %.1f A".format(st.volts, st.amps)
+                box.addView(row)
+            }
+
+            // Tiles: the cloud's details plus a few worked out from today's chart
+            val rows = ArrayList(details.rows)
+            fun peak(role: Role): DetailRow? {
+                val series = day.firstOrNull { it.role == role } ?: return null
+                val (xs, ys) = Energy.dayPoints(series)
+                val i = ys.indices.maxByOrNull { ys[it] } ?: return null
+                if (ys[i] <= 0f) return null
+                val h = xs[i]
+                return DetailRow("Peak today", "%.1f kW".format(ys[i]), "at %02d:%02d".format(h.toInt(), ((h % 1) * 60).toInt() / 5 * 5))
+            }
+            when (part) {
+                Part.SOLAR -> peak(Role.SOLAR)?.let { rows.add(it) }
+                Part.HOME -> peak(Role.HOME)?.let { rows.add(it) }
+                Part.BATTERY -> if (prefs.batteryKwh > 0f) rows.add(DetailRow("Size", "%.1f kWh".format(prefs.batteryKwh),
+                    if (prefs.batteryKwhManual > 0f) "entered in Settings" else "from your inverter"))
+                Part.GRID -> {}
+            }
+            val grid = v.findViewById<LinearLayout>(R.id.detRows)
+            rows.chunked(2).forEach { pair ->
+                val line = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL }
+                val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                lp.topMargin = (8 * resources.displayMetrics.density).toInt()
+                pair.forEachIndexed { i, r ->
+                    val t = LayoutInflater.from(this@MainActivity).inflate(R.layout.item_stat, line, false)
+                    t.findViewById<TextView>(R.id.statLabel).text = r.label
+                    t.findViewById<TextView>(R.id.statValue).text = if (r.sub.isBlank()) r.value else "${r.value}\n${r.sub}"
+                    val tl = t.layoutParams as LinearLayout.LayoutParams
+                    if (i > 0) tl.marginStart = (8 * resources.displayMetrics.density).toInt()
+                    line.addView(t, tl)
+                }
+                if (pair.size == 1) line.addView(View(this@MainActivity), LinearLayout.LayoutParams(0, 0, 1f).apply {
+                    marginStart = (8 * resources.displayMetrics.density).toInt()
+                })
+                grid.addView(line, lp)
+            }
+            if (rows.isEmpty() && details.strings.isEmpty() && part != Part.GRID) {
+                val note = v.findViewById<TextView>(R.id.detNote)
+                note.text = "No extra details are available for this system right now."
+                note.visibility = View.VISIBLE
+            }
+
+            // Today's chart for this part
+            val role = when (part) { Part.SOLAR -> Role.SOLAR; Part.BATTERY -> Role.SOC; Part.GRID -> Role.GRID; Part.HOME -> Role.HOME }
+            val series = day.firstOrNull { it.role == role }
+                ?: if (part == Part.GRID) day.firstOrNull { it.role == Role.IMPORT } else null
+            if (series != null) {
+                val (xs, ys) = Energy.dayPoints(series)
+                val chart = v.findViewById<LineChartView>(R.id.detChart)
+                chart.showNow = true
+                if (part == Part.BATTERY) {
+                    chart.percent = true
+                    chart.setLines(listOf(LineChartView.Line("Battery", MaterialColors.getColor(chart, androidx.appcompat.R.attr.colorPrimary), xs, ys, true)), 0f to 100f)
+                    v.findViewById<TextView>(R.id.detChartTitle).text = "Battery level today"
+                    v.findViewById<TextView>(R.id.detChartRight).text = if (ys.isNotEmpty()) "${ys.last().roundToInt()}% now" else ""
+                } else {
+                    chart.unit = "kW"
+                    chart.setLines(listOf(LineChartView.Line(part.title, getColor(series.role.colorRes), xs, ys, true)))
+                    v.findViewById<TextView>(R.id.detChartTitle).text = "Today"
+                    v.findViewById<TextView>(R.id.detChartRight).text = "kW · touch for values"
+                }
+                v.findViewById<View>(R.id.detChartCard).visibility = View.VISIBLE
+            }
+        }
+    }
+
     /** Bottom sheet listing the systems on the account. */
     private fun openPicker() {
         val dialog = BottomSheetDialog(this)
@@ -274,7 +431,21 @@ class MainActivity : AppCompatActivity() {
         val server = findViewById<MaterialButtonToggleGroup>(R.id.signServer)
         val button = findViewById<MaterialButton>(R.id.signIn)
         val status = findViewById<TextView>(R.id.signStatus)
+        val deyeBox = findViewById<View>(R.id.signDeyeBox)
+        val region = findViewById<MaterialButtonToggleGroup>(R.id.signRegion)
+        val appId = findViewById<TextInputEditText>(R.id.signAppId)
+        val appSecret = findViewById<TextInputEditText>(R.id.signAppSecret)
         email.setText(prefs.username)
+        appId.setText(prefs.deyeAppId)
+        server.check(when (prefs.server) { Server.INTELESS -> R.id.signInteless; Server.DEYE -> R.id.signDeye; else -> R.id.signSunsynk })
+        region.check(when (prefs.deyeRegion) { DeyeRegion.US -> R.id.regionUs; DeyeRegion.APAC -> R.id.regionApac; else -> R.id.regionEu })
+        deyeBox.visibility = if (prefs.server == Server.DEYE) View.VISIBLE else View.GONE
+        server.addOnButtonCheckedListener { _, id, checked ->
+            if (checked) deyeBox.visibility = if (id == R.id.signDeye) View.VISIBLE else View.GONE
+        }
+        findViewById<View>(R.id.signDeyeSite).setOnClickListener {
+            startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://developer.deyecloud.com/app")))
+        }
 
         button.setOnClickListener {
             val user = email.text?.toString()?.trim().orEmpty()
@@ -284,9 +455,25 @@ class MainActivity : AppCompatActivity() {
                 status.visibility = View.VISIBLE
                 return@setOnClickListener
             }
+            val chosen = when (server.checkedButtonId) {
+                R.id.signInteless -> Server.INTELESS
+                R.id.signDeye -> Server.DEYE
+                else -> Server.SUNSYNK
+            }
+            if (chosen == Server.DEYE && (appId.text.isNullOrBlank() || appSecret.text.isNullOrBlank())) {
+                status.text = "Enter your Deye App ID and App Secret. The box above explains where to get them."
+                status.visibility = View.VISIBLE
+                return@setOnClickListener
+            }
             prefs.username = user
             prefs.password = pw
-            prefs.server = if (server.checkedButtonId == R.id.signInteless) Server.INTELESS else Server.SUNSYNK
+            prefs.server = chosen
+            if (chosen == Server.DEYE) {
+                prefs.deyeAppId = appId.text.toString().trim()
+                prefs.deyeAppSecret = appSecret.text.toString().trim()
+                prefs.deyeRegion = when (region.checkedButtonId) { R.id.regionUs -> DeyeRegion.US; R.id.regionApac -> DeyeRegion.APAC; else -> DeyeRegion.EU }
+            }
+            prefs.clearSystem()
             prefs.token = null; prefs.plantId = 0L; prefs.plantName = ""
             button.isEnabled = false
             button.text = "Signing in…"
@@ -295,6 +482,7 @@ class MainActivity : AppCompatActivity() {
                 try {
                     repo.refresh()
                     pass.setText("")
+                    appSecret.setText("")
                     Scheduler.schedulePeriodic(this@MainActivity, replace = true)
                     Widgets.updateAll(this@MainActivity)
                     history.reset()
@@ -453,6 +641,13 @@ class MainActivity : AppCompatActivity() {
             findViewById<com.google.android.material.materialswitch.MaterialSwitch>(id).isChecked = get()
         }
         findViewById<View>(R.id.aLowLevelRow).visibility = if (prefs.alertLow) View.VISIBLE else View.GONE
+        val canGrid = prefs.cloud().supportsGridStatus
+        for (id in listOf(R.id.aGridOff, R.id.aGridBack)) {
+            val sw = findViewById<com.google.android.material.materialswitch.MaterialSwitch>(id)
+            sw.isEnabled = canGrid
+            if (!canGrid) sw.isChecked = false
+        }
+        findViewById<TextView>(R.id.aGridNote).visibility = if (canGrid) View.GONE else View.VISIBLE
         findViewById<Slider>(R.id.aLowLevel).value = prefs.alertLowLevel.toFloat().coerceIn(10f, 60f)
         findViewById<TextView>(R.id.aLowLevelText).text = "${prefs.alertLowLevel}%"
         val battery = findViewById<TextInputEditText>(R.id.setBattery)
@@ -460,6 +655,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextInputLayout>(R.id.setBatteryLayout).helperText = when {
             prefs.batteryKwhManual > 0 -> "Used for the battery time estimate"
             prefs.batteryKwhAuto > 0 -> "Blank uses Sunsynk's figure: %.1f kWh".format(prefs.batteryKwhAuto)
+            prefs.server == Server.DEYE -> "Deye Cloud doesn't report battery size; enter yours for time estimates"
             else -> "Sunsynk didn't report one; enter yours for time estimates"
         }
         binding = false

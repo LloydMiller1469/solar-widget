@@ -14,7 +14,7 @@ android {
         // Each GitHub build gets the next number, which the in-app update check compares.
         val build = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionCode = build
-        versionName = "2.1 (build $build)"
+        versionName = "2.2 (build $build)"
     }
 
     // Release signing: GitHub decrypts app/release.jks.enc with the SIGNING_PASSPHRASE secret

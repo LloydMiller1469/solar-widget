@@ -1,12 +1,12 @@
 # Solar Widget for Sunsynk
 
-Your Sunsynk solar system on your Android home screen. Sign in with your Sunsynk Connect or
-Sunsynk Saver account, and Solar Widget shows what your system is doing at a glance, without
-opening the official app: battery, solar, home and grid power, history charts and alerts.
+Your Sunsynk or Deye solar system on your Android home screen. Sign in with your Sunsynk Connect,
+Sunsynk Saver or Deye Cloud account, and Solar Widget shows what your system is doing at a glance,
+without opening the official app: battery, solar, home and grid power, history charts and alerts.
 
-> **Unofficial.** This app is not made by, endorsed by or affiliated with Sunsynk.
-> It reads the same cloud data as the Sunsynk Connect and Sunsynk Saver apps, using
-> your own Sunsynk account. If Sunsynk changes how its cloud works, the app may stop
+> **Unofficial.** This app is not made by, endorsed by or affiliated with Sunsynk or Deye.
+> It reads the same cloud data as the Sunsynk Connect, Sunsynk Saver and Deye Cloud apps,
+> using your own account. If Sunsynk changes how its cloud works, the app may stop
 > working until it's updated.
 
 ## Download
@@ -17,7 +17,20 @@ opening the official app: battery, solar, home and grid power, history charts an
 2. Open it. Android will ask you to allow installs from your browser or Files app: allow it.
    You may also see a Play Protect warning about an unknown developer; that's normal
    for apps installed outside the Play Store.
-3. Open **Solar Widget** and sign in with the email and password you use in Sunsynk Connect or Sunsynk Saver.
+3. Open **Solar Widget** and sign in with the email and password you use in Sunsynk Connect,
+   Sunsynk Saver or Deye Cloud.
+
+### Deye Cloud users
+
+Deye only lets other apps in through its developer site, so you also need a free **App ID** and
+**App Secret**:
+
+1. Go to [developer.deyecloud.com](https://developer.deyecloud.com/app) and sign in with your Deye Cloud account.
+2. Create an application (any name, e.g. Solar Widget).
+3. On the Solar Widget sign-in screen, choose **Deye Cloud**, pick your region, and paste the App ID and App Secret.
+
+Deye Cloud gives less detail than Sunsynk: grid on/off alerts, battery size and per-string solar
+readings aren't available, and the day chart depends on what Deye Cloud provides for your system.
 
 The app tells you on its Home screen when a newer version is available.
 
@@ -36,7 +49,8 @@ The app tells you on its Home screen when a newer version is available.
 **The app**
 - **Home:** a plain-English summary like "Running on solar and charging the battery". Your battery level comes with a time estimate, such as "Full by about 15:35" or "About 7 h left". A live diagram shows power moving between solar, battery, home and grid, and today's totals show how much of your power came from the sun.
 - **History:** 5-minute charts of any day's solar, home, battery and grid power, plus battery level through the day. Monthly, yearly and all-time energy totals are shown as bar charts. Touch any chart to see exact values.
-- **Systems:** switch between the solar systems on your Sunsynk account.
+- **Details:** tap solar, battery, grid or home in the Live diagram for more: each panel string, battery voltage and temperature, grid voltage and frequency, energy bought and sold today, backup circuit use, today's peaks and charts.
+- **Systems:** switch between the solar systems on your account.
 - **Widgets:** add any widget style to your home screen with one tap.
 
 **Alerts** (each one optional)
@@ -57,8 +71,8 @@ Screens and widgets above use example readings.
 
 ## Privacy
 
-- Your Sunsynk password is stored on your phone, encrypted with a key held in Android's Keystore.
-- The app talks only to Sunsynk's servers (for your data) and to GitHub (to check for updates).
+- Your password (and Deye App Secret) is stored on your phone, encrypted with a key held in Android's Keystore.
+- The app talks only to Sunsynk's or Deye's servers (for your data) and to GitHub (to check for updates).
   There are no ads, analytics or other servers.
 
 ## Building it yourself

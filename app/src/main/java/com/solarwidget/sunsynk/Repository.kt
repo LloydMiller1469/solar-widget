@@ -17,17 +17,15 @@ class Repository(context: Context) {
         prefs.lastError = null
 
         // Extra details are best-effort: a failure here never hides the main reading.
-        val sn = runCatching { serial(api, token, plant) }.getOrNull()
-        if (sn != null && prefs.batteryKwhManual <= 0f &&
-            System.currentTimeMillis() - prefs.batteryAutoAt > 7 * 24 * 3_600_000L) {
-            runCatching { api.batteryKwh(token, sn) }.getOrNull()?.let { prefs.batteryKwhAuto = it }
+        val wantBattery = prefs.batteryKwhManual <= 0f &&
+            System.currentTimeMillis() - prefs.batteryAutoAt > 7 * 24 * 3_600_000L
+        val extras = runCatching { api.extras(token, plant, true, prefs.alertOffline, wantBattery) }.getOrDefault(Extras())
+        if (wantBattery) {
+            extras.batteryKwh?.let { prefs.batteryKwhAuto = it }
             prefs.batteryAutoAt = System.currentTimeMillis()
         }
-        val gridUp = if (sn != null) runCatching { api.gridUp(token, sn) }.getOrNull() else null
-        if (gridUp != null && !(prefs.alertGridOff || prefs.alertGridBack)) prefs.gridUp = gridUp
-        val lastUpdate = if (sn != null && prefs.alertOffline) runCatching { api.lastUpdate(token, sn) }.getOrNull() else null
 
-        Alerts.check(ctx, snap, gridUp, lastUpdate) {
+        Alerts.check(ctx, snap, extras.gridUp, extras.lastUpdate) {
             val day = api.history(token, plant.id, Period.DAY, LocalDate.now().toString())
             fun total(r: Role) = day.firstOrNull { it.role == r }?.let { val (x, y) = Energy.dayPoints(it); Energy.kwh(x, y) }
             val solar = total(Role.SOLAR) ?: return@check null
@@ -42,6 +40,9 @@ class Repository(context: Context) {
 
     suspend fun plants(): List<Plant> = withSession { api, token -> api.plants(token) }
 
+    /** Extra readings for one part of the system (the tap-for-details panels). */
+    suspend fun details(part: Part): Details = withSession { api, token -> api.details(token, plant(api, token), part) }
+
     /** Switches the app and widgets to another system on the account. */
     fun select(plant: Plant) {
         if (plant.id == prefs.plantId) return
@@ -51,10 +52,10 @@ class Repository(context: Context) {
     }
 
     /** Runs [block] with a token, signing in again once if Sunsynk says the token has expired. */
-    private suspend fun <T> withSession(block: (SunsynkApi, String) -> T): T = withContext(Dispatchers.IO) {
+    private suspend fun <T> withSession(block: (SolarCloud, String) -> T): T = withContext(Dispatchers.IO) {
         val user = prefs.username
         val pass = prefs.password ?: throw AuthException("Open the app and sign in")
-        val api = SunsynkApi(prefs.server)
+        val api = prefs.cloud()
         fun freshToken(): String = api.login(user, pass).also { prefs.token = it }.accessToken
         val token = prefs.token?.accessToken ?: freshToken()
         try {
@@ -65,17 +66,18 @@ class Repository(context: Context) {
         }
     }
 
-    private fun plant(api: SunsynkApi, token: String): Plant {
-        if (prefs.plantId != 0L) return Plant(prefs.plantId, prefs.plantName)
-        val first = api.plants(token).firstOrNull()
-            ?: throw java.io.IOException("No systems found on this Sunsynk account")
-        prefs.plantId = first.id
-        prefs.plantName = first.name
-        return first
-    }
-
-    private fun serial(api: SunsynkApi, token: String, plant: Plant): String? {
-        prefs.inverterSn.takeIf { it.isNotBlank() }?.let { return it }
-        return api.inverterSn(token, plant.id)?.also { prefs.inverterSn = it }
+    /** The chosen system, with its device id filled in when the cloud needs one. */
+    private fun plant(api: SolarCloud, token: String): Plant {
+        val p = if (prefs.plantId != 0L) Plant(prefs.plantId, prefs.plantName) else {
+            val first = api.plants(token).firstOrNull()
+                ?: throw java.io.IOException("No systems found on this account")
+            prefs.plantId = first.id
+            prefs.plantName = first.name
+            first
+        }
+        val sn = prefs.inverterSn.ifBlank {
+            runCatching { api.deviceId(token, p) }.getOrNull()?.also { prefs.inverterSn = it }.orEmpty()
+        }
+        return p.copy(sn = sn)
     }
 }

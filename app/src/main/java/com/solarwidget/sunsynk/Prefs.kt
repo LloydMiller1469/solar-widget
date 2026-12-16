@@ -61,6 +61,29 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("refreshing", false)
         set(v) = sp.edit { putBoolean("refreshing", v) }
 
+    // ---- Deye Cloud developer app (each person creates their own) ----
+    var deyeAppId: String
+        get() = sp.getString("deyeAppId", "").orEmpty()
+        set(v) = sp.edit { putString("deyeAppId", v) }
+    var deyeAppSecret: String
+        get() = sp.getString("deyeSecret_enc", null)?.let { SecureStore.decrypt(it) }.orEmpty()
+        set(v) = sp.edit { if (v.isBlank()) remove("deyeSecret_enc") else putString("deyeSecret_enc", SecureStore.encrypt(v)) }
+    var deyeRegion: DeyeRegion
+        get() = DeyeRegion.fromName(sp.getString("deyeRegion", null))
+        set(v) = sp.edit { putString("deyeRegion", v.name) }
+
+    /** The cloud this account signs in to. */
+    fun cloud(): SolarCloud =
+        if (server == Server.DEYE) DeyeApi(deyeRegion, deyeAppId, deyeAppSecret) else SunsynkApi(server)
+
+    // ---- Last grid outage (tracked whether or not alerts are on) ----
+    var lastOutageStart: Long
+        get() = sp.getLong("outStart", 0L)
+        set(v) = sp.edit { putLong("outStart", v) }
+    var lastOutageEnd: Long
+        get() = sp.getLong("outEnd", 0L)
+        set(v) = sp.edit { putLong("outEnd", v) }
+
     // ---- Battery size (kWh): typed in by the user, or read from Sunsynk ----
     var batteryKwhManual: Float
         get() = sp.getFloat("battManual", 0f)
@@ -124,7 +147,7 @@ class Prefs(context: Context) {
     /** Forget everything tied to the current system (used when switching systems). */
     fun clearSystem() = sp.edit {
         for (k in listOf("snapshot", "inverterSn", "gridUp", "battAuto", "battAutoAt", "lowSent", "gridOffSince",
-            "offlineSent", "solarSeenDate", "summaryDate", "lastError")) remove(k)
+            "offlineSent", "solarSeenDate", "summaryDate", "lastError", "outStart", "outEnd")) remove(k)
     }
 
     val isSignedIn: Boolean get() = username.isNotBlank() && sp.contains("password_enc")

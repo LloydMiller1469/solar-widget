@@ -75,6 +75,27 @@ class FlowView(context: Context, attrs: AttributeSet? = null) : View(context, at
 
     fun set(s: Snapshot?, grid: Boolean?) { snap = s; gridUp = grid; invalidate() }
 
+    /** Called when someone taps solar, battery, grid or home. */
+    var onPartTapped: ((Part) -> Unit)? = null
+    private val centres = HashMap<Part, Pair<Float, Float>>()
+
+    init {
+        isClickable = true
+        contentDescription = "Live power flow. Tap solar, battery, grid or home for details."
+    }
+
+    override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (event.actionMasked == android.view.MotionEvent.ACTION_UP) {
+            val hit = centres.entries.minByOrNull { (_, c) -> kotlin.math.hypot(event.x - c.first, event.y - c.second) }
+            if (hit != null && kotlin.math.hypot(event.x - hit.value.first, event.y - hit.value.second) < 48 * dp) {
+                playSoundEffect(android.view.SoundEffectConstants.CLICK)
+                onPartTapped?.invoke(hit.key)
+                return true
+            }
+        }
+        return event.actionMasked == android.view.MotionEvent.ACTION_DOWN || super.onTouchEvent(event)
+    }
+
     override fun onAttachedToWindow() { super.onAttachedToWindow(); animator.start() }
     override fun onDetachedFromWindow() { animator.cancel(); super.onDetachedFromWindow() }
     override fun onVisibilityAggregated(isVisible: Boolean) {
@@ -92,6 +113,7 @@ class FlowView(context: Context, attrs: AttributeSet? = null) : View(context, at
         val grid = (r + 8 * dp) to cy
         val home = (w - r - 8 * dp) to cy
         val hubR = 12 * dp
+        centres[Part.SOLAR] = solar; centres[Part.BATTERY] = batt; centres[Part.GRID] = grid; centres[Part.HOME] = home
 
         val solarOn = s != null && s.pvW > 5
         val homeOn = s != null && s.loadW > 5

@@ -29,7 +29,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:text="Sign in with the email and password you use in Sunsynk Saver or Sunsynk Connect."
+            android:text="Sign in with the email and password you use in Sunsynk Connect, Sunsynk Saver or Deye Cloud."
             android:textAppearance="?attr/textAppearanceBodyMedium"
             android:textColor="?attr/colorOnSurfaceVariant" />
 
@@ -38,7 +38,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
-            android:hint="Email">
+            android:hint="Email or username">
 
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/signEmail"
@@ -87,7 +87,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Sunsynk Connect" />
+                android:text="Sunsynk" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/signInteless"
@@ -99,15 +99,119 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="E-Linter" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/signDeye"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:minWidth="0dp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Deye Cloud" />
         </com.google.android.material.button.MaterialButtonToggleGroup>
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:text="Most people use Sunsynk Connect. Pick E-Linter only if you sign in at pv.inteless.com."
+            android:text="Sunsynk: the Sunsynk Connect or Sunsynk Saver apps. E-Linter: if you sign in at pv.inteless.com. Deye Cloud: the Deye Cloud app."
             android:textAppearance="?attr/textAppearanceBodySmall"
             android:textColor="?attr/colorOnSurfaceVariant" />
+
+
+        <LinearLayout
+            android:id="@+id/signDeyeBox"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:text="Deye Cloud region"
+                android:textAppearance="?attr/textAppearanceTitleSmall" />
+
+            <com.google.android.material.button.MaterialButtonToggleGroup
+                android:id="@+id/signRegion"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                app:checkedButton="@+id/regionEu"
+                app:selectionRequired="true"
+                app:singleSelection="true">
+                <com.google.android.material.button.MaterialButton android:id="@+id/regionEu" style="@style/Widget.Material3.Button.OutlinedButton" android:minWidth="0dp" android:paddingStart="4dp" android:paddingEnd="4dp" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Europe/Africa" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/regionUs" style="@style/Widget.Material3.Button.OutlinedButton" android:minWidth="0dp" android:paddingStart="4dp" android:paddingEnd="4dp" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Americas" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/regionApac" style="@style/Widget.Material3.Button.OutlinedButton" android:minWidth="0dp" android:paddingStart="4dp" android:paddingEnd="4dp" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Asia-Pacific" />
+            </com.google.android.material.button.MaterialButtonToggleGroup>
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                app:cardBackgroundColor="?attr/colorSecondaryContainer"
+                app:cardCornerRadius="20dp"
+                app:strokeWidth="0dp">
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Deye needs an App ID and App Secret"
+                        android:textAppearance="?attr/textAppearanceTitleSmall"
+                        android:textColor="?attr/colorOnSecondaryContainer" />
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:lineSpacingMultiplier="1.15"
+                        android:text="Deye only lets other apps in through its developer site. It's free and takes a couple of minutes:\n1. Open the Deye developer site and sign in with your Deye Cloud account.\n2. Create an application (any name, e.g. Solar Widget).\n3. Copy its App ID and App Secret into the boxes below."
+                        android:textAppearance="?attr/textAppearanceBodyMedium"
+                        android:textColor="?attr/colorOnSecondaryContainer" />
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/signDeyeSite"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="-12dp"
+                        android:text="Open the Deye developer site"
+                        android:textColor="?attr/colorOnSecondaryContainer" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.textfield.TextInputLayout
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:hint="App ID">
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/signAppId"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="text" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.textfield.TextInputLayout
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:hint="App Secret"
+                app:endIconMode="password_toggle">
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/signAppSecret"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="textPassword" />
+            </com.google.android.material.textfield.TextInputLayout>
+        </LinearLayout>
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/signIn"

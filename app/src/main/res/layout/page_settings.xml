@@ -492,6 +492,16 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
         <TextView
+            android:id="@+id/aGridNote"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:paddingStart="4dp"
+            android:text="Grid off and grid back alerts aren't available with Deye Cloud, because it doesn't report grid status."
+            android:textAppearance="?attr/textAppearanceBodySmall"
+            android:textColor="?attr/colorError"
+            android:visibility="gone" />
+        <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
