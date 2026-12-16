@@ -333,12 +333,14 @@
                             app:iconPadding="0dp" />
                     </LinearLayout>
                     <LinearLayout
+                        android:id="@+id/fcTiles"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:baselineAligned="false"
                         android:orientation="horizontal">
                         <com.google.android.material.card.MaterialCardView
                             android:layout_width="0dp"
-                            android:layout_height="match_parent"
+                            android:layout_height="wrap_content"
                             android:layout_weight="1"
                             app:cardBackgroundColor="?attr/colorSurface"
                             app:cardCornerRadius="16dp"
@@ -400,7 +402,7 @@
                         <Space android:layout_width="8dp" android:layout_height="1dp" />
                         <com.google.android.material.card.MaterialCardView
                             android:layout_width="0dp"
-                            android:layout_height="match_parent"
+                            android:layout_height="wrap_content"
                             android:layout_weight="1"
                             app:cardBackgroundColor="?attr/colorSurface"
                             app:cardCornerRadius="16dp"

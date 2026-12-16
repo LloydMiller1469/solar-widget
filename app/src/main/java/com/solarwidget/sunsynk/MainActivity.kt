@@ -398,6 +398,18 @@ class MainActivity : AppCompatActivity() {
         val err = prefs.fcError
         status.visibility = if (err != null) View.VISIBLE else View.GONE
         status.text = err?.let { "⚠ $it Showing the forecast from ${time(f.fetchedAt)}." }
+        equalHeights(findViewById(R.id.fcTiles))
+    }
+
+    /** Makes the cards in a row as tall as the tallest one. */
+    private fun equalHeights(row: LinearLayout) {
+        val cards = (0 until row.childCount).map { row.getChildAt(it) }.filterIsInstance<MaterialCardView>()
+        cards.forEach { it.layoutParams = it.layoutParams.apply { height = LinearLayout.LayoutParams.WRAP_CONTENT } }
+        row.post {
+            val h = cards.maxOfOrNull { it.height } ?: return@post
+            if (h <= 0) return@post
+            cards.forEach { c -> if (c.height != h) c.layoutParams = c.layoutParams.apply { height = h } }
+        }
     }
 
     /** Bottom sheet: the next days, and one day hour by hour. */
