@@ -658,7 +658,9 @@ class MainActivity : AppCompatActivity() {
             val k = minOf(1f, areaW / w, areaH.toFloat() / h)
             val holder = android.widget.FrameLayout(this)
             try {
-                holder.addView(Widgets.build(this, kind).apply(this, holder))
+                // The application context inflates plain views, as a launcher would (the activity
+                // would swap in AppCompat views, which refuse some widget calls).
+                holder.addView(Widgets.build(this, kind).apply(applicationContext, holder))
             } catch (e: Exception) {
                 android.util.Log.w("WidgetPreview", "Couldn't draw the ${kind.name} preview", e)
                 continue  // a preview that can't be drawn is simply left out
