@@ -101,7 +101,7 @@ class MainActivity : AppCompatActivity() {
             LineChartView.Line("Home", getColor(R.color.chart_home), xs, home, false))
         // Example forecast: a sunny today and a cloudier tomorrow.
         prefs.fcEnabled = true; prefs.fcSource = FcSource.FORECAST_SOLAR
-        prefs.fcLat = -25.75; prefs.fcLon = 28.19; prefs.fcPlace = "Pretoria, South Africa"; prefs.fcKwp = 8.2
+        prefs.fcLat = -25.75; prefs.fcLon = 28.19; prefs.fcPlace = "Pretoria, South Africa"; prefs.fcKwp = 8.2f
         val zone = java.time.ZoneId.systemDefault()
         val pts = ArrayList<FcPoint>()
         for (day in 0..1) {
