@@ -47,15 +47,18 @@ The app tells you on its Home screen when a newer version is available.
 **Home screen widgets**
 - Six styles: Classic and Battery ring (4 × 2), Energy flow (4 × 3), Big battery (2 × 2), Strip (2 × 1) and Battery dot (1 × 1)
 - Battery level, solar, home use and grid power, plus today's solar total
-- Colours that match your wallpaper (Android 12+), follow your phone's light or dark mode, or stay always light or always dark
-- Update every 15, 30 or 60 minutes, or tap ↻ to refresh straight away
+- A time estimate on every widget except the dot, like "Full by 15:35" or "7 h left"
+- The battery turns amber below 30% and red below your low-battery level; the dot shows a bolt while charging
+- If no new readings arrive for 30 minutes, the widget greys out and says when the last one was, so old numbers never look current
+- Colours that match your wallpaper (Android 12+), follow your phone's light or dark mode, or stay always light or always dark. With wallpaper colours, solar, home and grid keep their own colours so they're easy to tell apart
+- Update every 15, 30 or 60 minutes, or tap ↻ to refresh straight away. Tap a widget to open the app
 
 ![All six widgets in each colour option](docs/widgets.png)
 
 **The app**
 - **Works with Sunsynk and Deye:** sign in with your Sunsynk Connect or Sunsynk Saver account (including older E-Linter setups), or your Deye Cloud account.
-- **Home:** a plain-English summary like "Running on solar and charging the battery". Your battery level comes with a time estimate, such as "Full by about 15:35" or "About 7 h left". A live diagram shows power moving between solar, battery, home and grid, and today's totals show how much of your power came from the sun.
-- **History:** 5-minute charts of any day's solar, home, battery and grid power, plus battery level through the day. Monthly, yearly and all-time energy totals are shown as bar charts. Touch any chart to see exact values.
+- **Home:** a plain-English summary like "Running on solar and charging the battery". Your battery level comes with a time estimate, such as "Full by about 15:35" or "About 7 h left". A live diagram shows power moving between solar, battery, home and grid, and today's totals show how much of your power came from the sun. A small chart shows today's solar and home use so far.
+- **History:** 5-minute charts of any day's solar, home, battery and grid power, plus battery level through the day. Monthly, yearly and all-time energy totals are shown as bar charts. Touch any chart to see exact values, and tap Solar, Home, Battery or Grid to show or hide that line (the app remembers your choice).
 - **Details:** tap solar, battery, grid or home in the Live diagram for a panel with more:
   - Solar: each panel string's voltage, current and power, what it made today and in total, and today's peak
   - Battery: time estimate, voltage, current, temperature, size, and energy charged and discharged today
@@ -63,7 +66,7 @@ The app tells you on its Home screen when a newer version is available.
   - Home: energy used today, today's peak, and the backup circuit compared with other circuits
   - Each panel has a chart of today that you can touch for exact values
 - **Systems:** switch between the solar systems on your account.
-- **Widgets:** add any widget style to your home screen with one tap.
+- **Widgets:** a live preview of every widget style with your readings. Pick the widget colours there, and add any widget to your home screen with one tap.
 
 **Alerts** (each one optional)
 - Battery low, at a level you choose
