@@ -58,8 +58,10 @@ PY
   shot "$TAB"
 done
 
-# 3. Scroll Home and the Widgets tab to see the lower parts
-adb shell input swipe 540 1700 540 700 400
+# 3. Scroll Home and the Widgets tab to see the lower parts (coordinates from the screen size)
+read W H < <(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1 | tr 'x' ' ')
+X=$((W / 2)); Y1=$((H * 7 / 10)); Y2=$((H * 3 / 10))
+adb shell input swipe $X $Y1 $X $Y2 500
 sleep 2
 shot HomeLower
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null
@@ -76,7 +78,9 @@ for m in re.finditer(r'<node [^>]*>', xml):
 ")
 if [ -n "$XY" ]; then
   adb shell input tap $XY; sleep 3
-  for i in 1 2; do adb shell input swipe 540 1800 540 600 400; sleep 2; shot "WidgetsLower$i"; done
+  for i in 1 2; do adb shell input swipe $X $Y1 $X $Y2 500; sleep 2; shot "WidgetsLower$i"; done
   crashed "Widgets scroll" && FAIL=1
 fi
+echo "---- preview warnings ----"
+adb logcat -d -s WidgetPreview:W | head -60
 exit $FAIL

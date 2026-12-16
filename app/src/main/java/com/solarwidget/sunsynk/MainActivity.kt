@@ -660,6 +660,7 @@ class MainActivity : AppCompatActivity() {
             try {
                 holder.addView(Widgets.build(this, kind).apply(this, holder))
             } catch (e: Exception) {
+                android.util.Log.w("WidgetPreview", "Couldn't draw the ${kind.name} preview", e)
                 continue  // a preview that can't be drawn is simply left out
             }
             holder.scaleX = k; holder.scaleY = k
