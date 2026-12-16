@@ -22,6 +22,8 @@ without opening the official app: battery, solar, home and grid power, history c
 
 ### Deye Cloud users
 
+<img src="docs/sign-in.png" alt="Signing in with Deye Cloud" width="300" align="right">
+
 Deye only lets other apps in through its developer site, so you also need a free **App ID** and
 **App Secret**:
 
@@ -32,11 +34,15 @@ Deye only lets other apps in through its developer site, so you also need a free
 Deye Cloud gives less detail than Sunsynk: grid on/off alerts, battery size and per-string solar
 readings aren't available, and the day chart depends on what Deye Cloud provides for your system.
 
+<br clear="right">
+
 The app tells you on its Home screen when a newer version is available.
 
 ## What it does
 
 ![The app: Home, History, Widgets, Settings and alerts](docs/app-screens.png)
+
+![Tap solar, battery, grid or home for details](docs/details.png)
 
 **Home screen widgets**
 - Six styles: Classic and Battery ring (4 × 2), Energy flow (4 × 3), Big battery (2 × 2), Strip (2 × 1) and Battery dot (1 × 1)
@@ -47,9 +53,15 @@ The app tells you on its Home screen when a newer version is available.
 ![All six widgets in each colour option](docs/widgets.png)
 
 **The app**
+- **Works with Sunsynk and Deye:** sign in with your Sunsynk Connect or Sunsynk Saver account (including older E-Linter setups), or your Deye Cloud account.
 - **Home:** a plain-English summary like "Running on solar and charging the battery". Your battery level comes with a time estimate, such as "Full by about 15:35" or "About 7 h left". A live diagram shows power moving between solar, battery, home and grid, and today's totals show how much of your power came from the sun.
 - **History:** 5-minute charts of any day's solar, home, battery and grid power, plus battery level through the day. Monthly, yearly and all-time energy totals are shown as bar charts. Touch any chart to see exact values.
-- **Details:** tap solar, battery, grid or home in the Live diagram for more: each panel string, battery voltage and temperature, grid voltage and frequency, energy bought and sold today, backup circuit use, today's peaks and charts.
+- **Details:** tap solar, battery, grid or home in the Live diagram for a panel with more:
+  - Solar: each panel string's voltage, current and power, what it made today and in total, and today's peak
+  - Battery: time estimate, voltage, current, temperature, size, and energy charged and discharged today
+  - Grid: on or off, voltage, frequency, energy bought and sold today, and the last outage
+  - Home: energy used today, today's peak, and the backup circuit compared with other circuits
+  - Each panel has a chart of today that you can touch for exact values
 - **Systems:** switch between the solar systems on your account.
 - **Widgets:** add any widget style to your home screen with one tap.
 
