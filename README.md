@@ -65,8 +65,11 @@ The app tells you on its Home screen when a newer version is available.
   - Grid: on or off, voltage, frequency, energy bought and sold today, and the last outage
   - Home: energy used today, today's peak, and the backup circuit compared with other circuits
   - Each panel has a chart of today that you can touch for exact values
+- **Solar forecast** (optional): how much solar to expect today and tomorrow, with a dashed line in the Today chart for the rest of the day. When tomorrow looks clearly weaker or sunnier, a tip suggests when to run heavy appliances. Tap the card for each day hour by hour and its best hours. It uses Forecast.Solar (no account needed) or Solcast (more accurate; needs your own free account). Turn it on in Settings and enter your location, panel size, the direction your panels face and the roof angle.
 - **Systems:** switch between the solar systems on your account.
 - **Widgets:** a live preview of every widget style with your readings. Pick the widget colours there, and add any widget to your home screen with one tap.
+
+![Solar forecast on Home, hour by hour, and its settings](docs/forecast.png)
 
 **Alerts** (each one optional)
 - Battery low, at a level you choose
@@ -86,9 +89,12 @@ Screens and widgets above use example readings.
 
 ## Privacy
 
-- Your password (and Deye App Secret) is stored on your phone, encrypted with a key held in Android's Keystore.
+- Your password (and Deye App Secret or Solcast key) is stored on your phone, encrypted with a key held in Android's Keystore.
 - The app talks only to Sunsynk's or Deye's servers (for your data) and to GitHub (to check for updates).
+  If you turn on the solar forecast, it also sends your rough location (rounded to about 1 km) and panel
+  details to Forecast.Solar or Solcast. Nothing from your Sunsynk or Deye account is shared with them.
   There are no ads, analytics or other servers.
+- Location permission is only asked for if you tap "Use my location" when setting up the forecast.
 
 ## Building it yourself
 
