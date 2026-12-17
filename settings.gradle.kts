@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "SunsynkWidget"
 include(":app")
+include(":wear")

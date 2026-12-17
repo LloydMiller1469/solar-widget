@@ -44,18 +44,25 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon
           cp app/build/outputs/apk/release/app-release.apk SolarWidget.apk
+          cp wear/build/outputs/apk/release/wear-release.apk SolarWidget-Wear.apk
           rm -f "$SIGNING_KEYSTORE"
 
       - name: Show signing certificate
         run: |
           APKSIGNER=$(ls -d $ANDROID_HOME/build-tools/*/apksigner | sort -V | tail -1)
           $APKSIGNER verify --print-certs SolarWidget.apk | grep -E "SHA-256|DN"
+          # The phone and watch apps must share a key, or Wear OS won't let them talk to each other.
+          A=$($APKSIGNER verify --print-certs SolarWidget.apk | grep SHA-256)
+          B=$($APKSIGNER verify --print-certs SolarWidget-Wear.apk | grep SHA-256)
+          [ "$A" = "$B" ] || { echo "::error::Phone and watch apps are signed with different keys"; exit 1; }
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: SolarWidget-apk
-          path: SolarWidget.apk
+          path: |
+            SolarWidget.apk
+            SolarWidget-Wear.apk
 
       # Open the app on an Android emulator; a crash stops the release.
       - name: Enable KVM
@@ -73,6 +80,17 @@ jobs:
           disable-animations: true
           script: bash scripts/smoke.sh
 
+      # Same for the watch app on a Wear OS emulator. Informational: it doesn't block the release.
+      - name: Watch test on emulator
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: android-wear
+          arch: x86
+          disable-animations: true
+          script: bash scripts/smoke_wear.sh
+
       - name: Keep test screenshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -86,7 +104,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --cleanup-tag -y || true
-          gh release create latest SolarWidget.apk \
+          gh release create latest SolarWidget.apk SolarWidget-Wear.apk \
             --title "Solar Widget (build ${{ github.run_number }})" \
-            --notes "Tap SolarWidget.apk below to download and install. For Sunsynk and Deye systems. Unofficial app, not affiliated with Sunsynk or Deye. What it does and how to set it up: https://github.com/LloydMiller1469/solar-widget#readme" \
+            --notes "Tap SolarWidget.apk below to download and install on your phone. SolarWidget-Wear.apk is the optional Wear OS watch app (see the guide on the project page for how to install it). For Sunsynk and Deye systems. Unofficial app, not affiliated with Sunsynk or Deye. What it does and how to set it up: https://github.com/LloydMiller1469/solar-widget#readme" \
             --target ${{ github.sha }} --latest

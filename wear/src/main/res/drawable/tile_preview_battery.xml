@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Picture shown in the "Add tile" list -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp" android:height="96dp" android:viewportWidth="96" android:viewportHeight="96">
+    <path android:fillColor="#FF000000" android:pathData="M48,0a48,48 0,1 1,0 96a48,48 0,1 1,0 -96z" />
+    <path android:strokeColor="#FF2B312E" android:strokeWidth="5" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M48,6a42,42 0,1 1,-0.01 0" />
+    <path android:strokeColor="#FF7DDBA3" android:strokeWidth="5" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M48,6A42,42 0,1 1,8.1 61" />
+    <path android:fillColor="#FF7DDBA3" android:pathData="M52,26L36,50h11l-3,20 16,-24h-11z" />
+</vector>
