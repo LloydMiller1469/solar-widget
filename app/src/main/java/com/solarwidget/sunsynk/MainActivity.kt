@@ -461,27 +461,78 @@ class MainActivity : AppCompatActivity() {
             val tiles = v.findViewById<LinearLayout>(R.id.fcsTiles)
             tiles.removeAllViews()
             f.bestWindow(d)?.let { (a, b) -> stat(tiles, "Best hours", "${hhmm(a)} to ${hhmm(b)}") }
-            f.peak(d)?.let { p ->
+            // Today: when the battery should be full (or how high it gets), from the forecast.
+            val snap = prefs.snapshot
+            val plan = if (d == today && snap != null) ChargeForecast.plan(prefs, snap) else null
+            val batteryTile: Triple<String, String, String?>? = when {
+                d != today || snap == null || snap.soc.isNaN() -> null
+                snap.soc >= 99 -> Triple("Battery", "Full", null)
+                plan is ChargePlan.FullAt -> Triple("Battery full by", "about ${ChargeForecast.hhmm(plan.at)}", "if home use stays normal")
+                plan is ChargePlan.Peaks -> Triple("Battery today", "Up to ${plan.soc.roundToInt()}%", "around ${ChargeForecast.hhmm(plan.at)}, not full")
+                else -> null
+            }
+            if (batteryTile != null) {
+                stat(tiles, batteryTile.first, batteryTile.second)
+                batteryTile.third?.let { sub ->
+                    tiles.getChildAt(tiles.childCount - 1).findViewById<TextView>(R.id.statSub).apply { text = sub; visibility = View.VISIBLE }
+                }
+            } else f.peak(d)?.let { p ->
                 val at = java.time.Instant.ofEpochMilli(p.t).atZone(java.time.ZoneId.systemDefault()).toLocalTime()
                 stat(tiles, "Peak", "%.1f kW".format(p.kw))
                 (tiles.getChildAt(tiles.childCount - 1).findViewById<TextView>(R.id.statSub)).apply { text = "around ${hhmm(at)}"; visibility = View.VISIBLE }
             }
         }
-        val chips = v.findViewById<com.google.android.material.chip.ChipGroup>(R.id.fcsDays)
-        days.forEach { d ->
-            val chip = com.google.android.material.chip.Chip(this).apply {
-                setChipDrawable(com.google.android.material.chip.ChipDrawable.createFromAttributes(
-                    this@MainActivity, null, 0, com.google.android.material.R.style.Widget_Material3_Chip_Filter))
-                id = View.generateViewId()
-                text = "${dayName(d)} · %.0f kWh".format(kwhFor(d))
-                isCheckable = true
-                setOnClickListener { isChecked = true; show(d) }
+        // Day cards: name and expected kWh; the selected one is highlighted.
+        val row = v.findViewById<LinearLayout>(R.id.fcsDays)
+        val dp = resources.displayMetrics.density
+        val fill = days.size <= 4
+        val cards = ArrayList<MaterialCardView>()
+        fun color(attr: Int) = MaterialColors.getColor(row, attr)
+        fun select(d: LocalDate) {
+            cards.forEachIndexed { i, c ->
+                val on = days[i] == d
+                c.isSelected = on
+                c.setCardBackgroundColor(color(if (on) com.google.android.material.R.attr.colorSecondaryContainer
+                    else com.google.android.material.R.attr.colorSurfaceContainer))
+                c.strokeWidth = if (on) (2 * dp).toInt() else 0
             }
-            chips.addView(chip)
+            show(d)
         }
+        days.forEachIndexed { i, d ->
+            val card = MaterialCardView(this).apply {
+                radius = 16 * dp
+                cardElevation = 0f
+                strokeColor = color(androidx.appcompat.R.attr.colorPrimary)
+                isClickable = true; isFocusable = true
+                contentDescription = "${dayName(d)}, %.0f kilowatt hours".format(kwhFor(d))
+                setOnClickListener { select(d) }
+            }
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER_HORIZONTAL
+                setPadding((8 * dp).toInt(), (10 * dp).toInt(), (8 * dp).toInt(), (10 * dp).toInt())
+            }
+            fun text(t: String, appearance: Int, muted: Boolean) = TextView(this).apply {
+                text = t
+                setTextAppearance(appearance)
+                if (muted) setTextColor(color(com.google.android.material.R.attr.colorOnSurfaceVariant))
+                gravity = android.view.Gravity.CENTER
+                maxLines = 1
+            }
+            box.addView(text(dayName(d), com.google.android.material.R.style.TextAppearance_Material3_LabelLarge, true))
+            box.addView(text("%.0f".format(kwhFor(d)), com.google.android.material.R.style.TextAppearance_Material3_HeadlineSmall, false))
+            box.addView(text("kWh", com.google.android.material.R.style.TextAppearance_Material3_BodySmall, true))
+            card.addView(box)
+            val lp = if (fill) LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                     else LinearLayout.LayoutParams((84 * dp).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT)
+            if (i < days.lastIndex) lp.marginEnd = (8 * dp).toInt()
+            row.addView(card, lp)
+            cards.add(card)
+        }
+        // Fill the width when there are only a few days.
+        if (fill) row.layoutParams = row.layoutParams.apply { width = android.view.ViewGroup.LayoutParams.MATCH_PARENT }
         val start = if (days.contains(today.plusDays(1))) today.plusDays(1) else days.firstOrNull() ?: today
-        (chips.getChildAt(days.indexOf(start).coerceAtLeast(0)) as? com.google.android.material.chip.Chip)?.isChecked = true
-        show(start)
+        if (days.isNotEmpty()) select(start) else show(start)
         v.findViewById<TextView>(R.id.fcsFooter).text = when (f.source) {
             FcSource.FORECAST_SOLAR -> "Forecast from Forecast.Solar, updated ${time(f.fetchedAt)}. For %.1f kW of panels facing %s at %d°."
                 .format(prefs.fcKwp, prefs.fcFacing.label.lowercase(), prefs.fcTilt)

@@ -83,6 +83,19 @@ if [ -n "$FC" ]; then
   adb shell input tap $FC; sleep 3
   crashed "forecast panel" && FAIL=1
   shot Forecast
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null
+  adb pull /sdcard/ui.xml ui.xml >/dev/null
+  TD=$(python3 -c "
+import re
+xml=open('ui.xml',encoding='utf-8').read()
+for m in re.finditer(r'<node [^>]*>', xml):
+    n=m.group(0)
+    if 'content-desc=\"Today,' in n:
+        b=re.search(r'bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"', n)
+        if b:
+            x1,y1,x2,y2=map(int,b.groups()); print((x1+x2)//2,(y1+y2)//2); break
+")
+  if [ -n "$TD" ]; then adb shell input tap $TD; sleep 2; crashed "forecast today" && FAIL=1; shot ForecastToday; fi
   adb shell input keyevent KEYCODE_BACK; sleep 1
 fi
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null

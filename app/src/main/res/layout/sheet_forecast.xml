@@ -58,13 +58,22 @@
                 android:contentDescription="Close"
                 app:icon="@drawable/ic_close" />
         </LinearLayout>
-        <com.google.android.material.chip.ChipGroup
-            android:id="@+id/fcsDays"
+        <!-- One card per day; scrolls sideways when the forecast covers more than four days -->
+        <HorizontalScrollView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            app:selectionRequired="true"
-            app:singleSelection="true" />
+            android:layout_marginTop="14dp"
+            android:fillViewport="true"
+            android:scrollbars="none">
+            <LinearLayout
+                android:id="@+id/fcsDays"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:baselineAligned="false"
+                android:orientation="horizontal"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp" />
+        </HorizontalScrollView>
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
