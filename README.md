@@ -107,6 +107,8 @@ included in either.
 
 ![Solar forecast on Home, hour by hour, and its settings](docs/forecast.png)
 
+![Swipe between days, outage countdown, setup checklist, Customise Home, Settings sections, help, widget settings and large text](docs/more-screens.png)
+
 **Alerts** (each one optional)
 - Battery low, at a level you choose
 - Grid power off, with an estimate of how long your battery will last (down to your "Battery stops at" level)
