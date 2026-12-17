@@ -467,8 +467,8 @@ class MainActivity : AppCompatActivity() {
             val batteryTile: Triple<String, String, String?>? = when {
                 d != today || snap == null || snap.soc.isNaN() -> null
                 snap.soc >= 99 -> Triple("Battery", "Full", null)
-                plan is ChargePlan.FullAt -> Triple("Battery full by", "about ${ChargeForecast.hhmm(plan.at)}", "if home use stays normal")
-                plan is ChargePlan.Peaks -> Triple("Battery today", "Up to ${plan.soc.roundToInt()}%", "around ${ChargeForecast.hhmm(plan.at)}, not full")
+                plan is ChargePlan.FullAt -> Triple("Battery full by", "about ${ChargeForecast.hhmm(plan.at)}", "at normal home use")
+                plan is ChargePlan.Peaks -> Triple("Battery today", "Up to ${plan.soc.roundToInt()}%", "around ${ChargeForecast.hhmm(plan.at)}")
                 else -> null
             }
             if (batteryTile != null) {
