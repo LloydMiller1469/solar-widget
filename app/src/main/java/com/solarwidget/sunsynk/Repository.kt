@@ -21,6 +21,7 @@ class Repository(context: Context) {
             System.currentTimeMillis() - prefs.batteryAutoAt > 7 * 24 * 3_600_000L
         val extras = runCatching { api.extras(token, plant, true, true, wantBattery) }.getOrDefault(Extras())
         prefs.lastReadingAt = extras.lastUpdate ?: 0L
+        ChargeForecast.learn(prefs, snap)
         if (wantBattery) {
             extras.batteryKwh?.let { prefs.batteryKwhAuto = it }
             prefs.batteryAutoAt = System.currentTimeMillis()

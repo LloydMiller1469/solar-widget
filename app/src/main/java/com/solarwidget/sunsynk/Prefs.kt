@@ -147,6 +147,14 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("fcHintDismissed", false)
         set(v) = sp.edit { putBoolean("fcHintDismissed", v) }
 
+    /** Smoothed home use and the highest recent charge rate, for the forecast-based estimate. */
+    var avgHomeKw: Float
+        get() = sp.getFloat("avgHomeKw", 0f)
+        set(v) = sp.edit { putFloat("avgHomeKw", v) }
+    var maxChargeKw: Float
+        get() = sp.getFloat("maxChargeKw", 0f)
+        set(v) = sp.edit { putFloat("maxChargeKw", v) }
+
     /** When the inverter itself last reported (0 = unknown). */
     var lastReadingAt: Long
         get() = sp.getLong("lastReadingAt", 0L)

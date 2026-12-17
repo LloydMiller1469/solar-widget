@@ -12,10 +12,18 @@ import kotlin.math.roundToInt
 /** Plain-language summaries built from one reading. */
 object Insights {
 
-    /** "Full by about 15:35" while charging, "About 7 h left at current use" while discharging. */
-    fun estimate(s: Snapshot, batteryKwh: Float): String? {
+    /**
+     * "Full by about 15:35" while charging, "About 7 h left at current use" while discharging.
+     * With a solar forecast [plan], charging uses the forecast and may say the battery won't be full today.
+     */
+    fun estimate(s: Snapshot, batteryKwh: Float, plan: ChargePlan? = null): String? {
         if (s.soc.isNaN() || abs(s.battW) < 50) return null
         if (batteryKwh <= 0f) return "Add your battery size in Settings for a time estimate"
+        when (plan) {
+            is ChargePlan.FullAt -> return "Full by about ${ChargeForecast.hhmm(plan.at)}"
+            is ChargePlan.Peaks -> return "Not full today: about ${plan.soc.roundToInt()}% by ${ChargeForecast.hhmm(plan.at)}"
+            null -> {}
+        }
         val kw = abs(s.battW) / 1000.0
         return when {
             s.charging -> {
@@ -34,8 +42,13 @@ object Insights {
     }
 
     /** Short form for widgets: "Full by 15:35" or "7 h left"; null when there's nothing useful to say. */
-    fun shortEstimate(s: Snapshot, batteryKwh: Float, now: Long = System.currentTimeMillis()): String? {
+    fun shortEstimate(s: Snapshot, batteryKwh: Float, plan: ChargePlan? = null, now: Long = System.currentTimeMillis()): String? {
         if (s.soc.isNaN() || abs(s.battW) < 50 || batteryKwh <= 0f) return null
+        when (plan) {
+            is ChargePlan.FullAt -> return "Full by ${ChargeForecast.hhmm(plan.at)}"
+            is ChargePlan.Peaks -> return "Up to ${plan.soc.roundToInt()}% today"
+            null -> {}
+        }
         val kw = abs(s.battW) / 1000.0
         return when {
             s.charging -> {

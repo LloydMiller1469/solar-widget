@@ -90,6 +90,7 @@ class MainActivity : AppCompatActivity() {
             charging = true, discharging = false, importing = false, exporting = false, pvTodayKwh = 19.3, fetchedAt = now)
         prefs.lastReadingAt = now
         prefs.batteryKwhManual = 25.6f
+        prefs.avgHomeKw = 0.6f; prefs.maxChargeKw = 5f
         prefs.todayStats = org.json.JSONObject().apply {
             put("date", LocalDate.now().toString()); put("solar", 19.3); put("home", 7.8); put("sun", 94)
         }.toString()
@@ -246,7 +247,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.homeSoc).text = snap.socText
         findViewById<CircularProgressIndicator>(R.id.homeRing)
             .setProgressCompat(if (snap.soc.isNaN()) 0 else snap.soc.roundToInt(), true)
-        val est = Insights.estimate(snap, prefs.batteryKwh) ?: snap.batteryStatus
+        val est = Insights.estimate(snap, prefs.batteryKwh, ChargeForecast.plan(prefs, snap)) ?: snap.batteryStatus
         findViewById<TextView>(R.id.homeEstimate).text = est
         findViewById<View>(R.id.homeEstimateRow).visibility = View.VISIBLE
     }
@@ -545,7 +546,7 @@ class MainActivity : AppCompatActivity() {
             Part.SOLAR -> value.text = s?.let { "${Snapshot.power(it.pvW)} now" } ?: "--"
             Part.BATTERY -> {
                 value.text = s?.let { "${it.socText} · " + when { it.charging -> "charging"; it.discharging -> "discharging"; else -> "idle" } } ?: "--"
-                showSub(s?.let { Insights.estimate(it, prefs.batteryKwh)?.let { e -> "$e (${Snapshot.power(it.battW)})" } })
+                showSub(s?.let { Insights.estimate(it, prefs.batteryKwh, ChargeForecast.plan(prefs, it))?.let { e -> "$e (${Snapshot.power(it.battW)})" } })
             }
             Part.GRID -> {
                 val up = prefs.gridUp
@@ -617,8 +618,13 @@ class MainActivity : AppCompatActivity() {
             when (part) {
                 Part.SOLAR -> peak(Role.SOLAR)?.let { rows.add(it) }
                 Part.HOME -> peak(Role.HOME)?.let { rows.add(it) }
-                Part.BATTERY -> if (prefs.batteryKwh > 0f) rows.add(DetailRow("Size", "%.1f kWh".format(prefs.batteryKwh),
-                    if (prefs.batteryKwhManual > 0f) "entered in Settings" else "from your inverter"))
+                Part.BATTERY -> {
+                    if (prefs.batteryKwh > 0f) rows.add(DetailRow("Size", "%.1f kWh".format(prefs.batteryKwh),
+                        if (prefs.batteryKwhManual > 0f) "entered in Settings" else "from your inverter"))
+                    prefs.snapshot?.let { ChargeForecast.plan(prefs, it) }?.let {
+                        rows.add(DetailRow("Time estimate", "With forecast", "solar forecast and your usual home use (%.1f kW)".format(prefs.avgHomeKw)))
+                    }
+                }
                 Part.GRID -> {}
             }
             val grid = v.findViewById<LinearLayout>(R.id.detRows)
