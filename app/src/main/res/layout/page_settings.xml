@@ -761,7 +761,7 @@
             style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="Usable capacity"
+            android:hint="Total capacity (all batteries)"
             app:suffixText="kWh">
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/setBattery"
@@ -770,6 +770,43 @@
                 android:imeOptions="actionDone"
                 android:inputType="numberDecimal" />
         </com.google.android.material.textfield.TextInputLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:orientation="horizontal"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp">
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Battery stops at"
+                android:textAppearance="?attr/textAppearanceBodyLarge" />
+            <TextView
+                android:id="@+id/setReserveText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textAppearance="?attr/textAppearanceTitleSmall"
+                android:textColor="?attr/colorPrimary" />
+        </LinearLayout>
+        <com.google.android.material.slider.Slider
+            android:id="@+id/setReserve"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:contentDescription="Battery stops at"
+            android:stepSize="5"
+            android:valueFrom="0"
+            android:valueTo="60" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:text="The lowest level your inverter lets the battery go to (its shutdown or low-battery setting). &quot;Time left&quot; counts down to this level instead of 0%."
+            android:textAppearance="?attr/textAppearanceBodySmall"
+            android:textColor="?attr/colorOnSurfaceVariant" />
 
         <TextView
             android:id="@+id/setAbout"

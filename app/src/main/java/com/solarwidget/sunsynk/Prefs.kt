@@ -99,6 +99,10 @@ class Prefs(context: Context) {
     var batteryAutoAt: Long
         get() = sp.getLong("battAutoAt", 0L)
         set(v) = sp.edit { putLong("battAutoAt", v) }
+    /** The level the inverter stops discharging at (%); "time left" counts down to it. */
+    var batteryReserve: Int
+        get() = sp.getInt("battReserve", 0)
+        set(v) = sp.edit { putInt("battReserve", v) }
     val batteryKwh: Float get() = if (batteryKwhManual > 0f) batteryKwhManual else batteryKwhAuto
 
     // ---- Solar forecast ----

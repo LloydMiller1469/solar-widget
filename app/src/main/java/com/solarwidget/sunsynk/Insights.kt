@@ -16,7 +16,7 @@ object Insights {
      * "Full by about 15:35" while charging, "About 7 h left at current use" while discharging.
      * With a solar forecast [plan], charging uses the forecast and may say the battery won't be full today.
      */
-    fun estimate(s: Snapshot, batteryKwh: Float, plan: ChargePlan? = null): String? {
+    fun estimate(s: Snapshot, batteryKwh: Float, plan: ChargePlan? = null, reserve: Int = 0): String? {
         if (s.soc.isNaN() || abs(s.battW) < 50) return null
         if (batteryKwh <= 0f) return "Add your battery size in Settings for a time estimate"
         when (plan) {
@@ -36,13 +36,17 @@ object Insights {
                     "Full by about " + rounded.format(DateTimeFormatter.ofPattern("HH:mm"))
                 }
             }
-            s.discharging -> "About ${duration(batteryKwh * s.soc / 100.0 / kw)} left at current use"
+            s.discharging -> {
+                val usable = batteryKwh * (s.soc - reserve) / 100.0
+                if (usable <= 0) "At the battery's lowest level (${reserve}%)"
+                else "About ${duration(usable / kw)} left at current use" + if (reserve > 0) ", down to ${reserve}%" else ""
+            }
             else -> null
         }
     }
 
     /** Short form for widgets: "Full by 15:35" or "7 h left"; null when there's nothing useful to say. */
-    fun shortEstimate(s: Snapshot, batteryKwh: Float, plan: ChargePlan? = null, now: Long = System.currentTimeMillis()): String? {
+    fun shortEstimate(s: Snapshot, batteryKwh: Float, plan: ChargePlan? = null, reserve: Int = 0, now: Long = System.currentTimeMillis()): String? {
         if (s.soc.isNaN() || abs(s.battW) < 50 || batteryKwh <= 0f) return null
         when (plan) {
             is ChargePlan.FullAt -> return "Full by ${ChargeForecast.hhmm(plan.at)}"
@@ -60,7 +64,7 @@ object Insights {
                 "Full by " + at.withMinute(at.minute / 5 * 5).format(DateTimeFormatter.ofPattern("HH:mm"))
             }
             s.discharging -> {
-                val left = batteryKwh * s.soc / 100.0 / kw - (now - s.fetchedAt) / 3_600_000.0
+                val left = batteryKwh * (s.soc - reserve) / 100.0 / kw - (now - s.fetchedAt) / 3_600_000.0
                 if (left <= 0) null else "${duration(left)} left"
             }
             else -> null

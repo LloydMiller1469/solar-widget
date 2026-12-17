@@ -38,7 +38,7 @@ object Alerts {
         if (!s.soc.isNaN()) {
             if (s.soc < p.alertLowLevel) {
                 if (p.alertLow && !p.lowSent) {
-                    val est = Insights.estimate(s.copy(charging = false), p.batteryKwh)
+                    val est = Insights.estimate(s.copy(charging = false), p.batteryKwh, reserve = p.batteryReserve)
                         ?.takeIf { s.discharging && !it.startsWith("Add") }
                     notify(context, 1, "Battery low", "${s.soc.roundToInt()}% left." + (est?.let { " $it." } ?: ""))
                 }
@@ -52,7 +52,7 @@ object Alerts {
             if (was == true && !gridUp) {
                 p.gridOffSince = now
                 if (p.alertGridOff) {
-                    val est = Insights.estimate(s, p.batteryKwh)?.takeIf { s.discharging && !it.startsWith("Add") }
+                    val est = Insights.estimate(s, p.batteryKwh, reserve = p.batteryReserve)?.takeIf { s.discharging && !it.startsWith("Add") }
                     notify(context, 2, "Grid power is off",
                         "Running on battery: ${s.socText}." + (est?.let { " $it." } ?: ""))
                 }

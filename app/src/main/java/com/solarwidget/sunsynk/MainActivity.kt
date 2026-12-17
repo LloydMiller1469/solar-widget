@@ -247,7 +247,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.homeSoc).text = snap.socText
         findViewById<CircularProgressIndicator>(R.id.homeRing)
             .setProgressCompat(if (snap.soc.isNaN()) 0 else snap.soc.roundToInt(), true)
-        val est = Insights.estimate(snap, prefs.batteryKwh, ChargeForecast.plan(prefs, snap)) ?: snap.batteryStatus
+        val est = Insights.estimate(snap, prefs.batteryKwh, ChargeForecast.plan(prefs, snap), prefs.batteryReserve) ?: snap.batteryStatus
         findViewById<TextView>(R.id.homeEstimate).text = est
         findViewById<View>(R.id.homeEstimateRow).visibility = View.VISIBLE
     }
@@ -597,7 +597,7 @@ class MainActivity : AppCompatActivity() {
             Part.SOLAR -> value.text = s?.let { "${Snapshot.power(it.pvW)} now" } ?: "--"
             Part.BATTERY -> {
                 value.text = s?.let { "${it.socText} · " + when { it.charging -> "charging"; it.discharging -> "discharging"; else -> "idle" } } ?: "--"
-                showSub(s?.let { Insights.estimate(it, prefs.batteryKwh, ChargeForecast.plan(prefs, it))?.let { e -> "$e (${Snapshot.power(it.battW)})" } })
+                showSub(s?.let { Insights.estimate(it, prefs.batteryKwh, ChargeForecast.plan(prefs, it), prefs.batteryReserve)?.let { e -> "$e (${Snapshot.power(it.battW)})" } })
             }
             Part.GRID -> {
                 val up = prefs.gridUp
@@ -1039,6 +1039,12 @@ class MainActivity : AppCompatActivity() {
         battery.setOnFocusChangeListener { _, has -> if (!has) saveBattery() }
         battery.setOnEditorActionListener { v, _, _ -> saveBattery(); v.clearFocus(); false }
 
+        // The level the inverter stops at: "time left" counts down to it
+        findViewById<Slider>(R.id.setReserve).addOnChangeListener { _, v, _ ->
+            findViewById<TextView>(R.id.setReserveText).text = "${v.toInt()}%"
+            if (!binding) { prefs.batteryReserve = v.toInt(); renderHome(); Widgets.updateAll(this) }
+        }
+
         setUpForecastSettings()
 
         val version = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "" }
@@ -1077,11 +1083,13 @@ class MainActivity : AppCompatActivity() {
         val battery = findViewById<TextInputEditText>(R.id.setBattery)
         if (!battery.hasFocus()) battery.setText(if (prefs.batteryKwhManual > 0) "%.1f".format(prefs.batteryKwhManual) else "")
         findViewById<TextInputLayout>(R.id.setBatteryLayout).helperText = when {
-            prefs.batteryKwhManual > 0 -> "Used for the battery time estimate"
+            prefs.batteryKwhManual > 0 -> "All batteries together, for example 2 × 5.1 = 10.2"
             prefs.batteryKwhAuto > 0 -> "Blank uses Sunsynk's figure: %.1f kWh".format(prefs.batteryKwhAuto)
             prefs.server == Server.DEYE -> "Deye Cloud doesn't report battery size; enter yours for time estimates"
             else -> "Sunsynk didn't report one; enter yours for time estimates"
         }
+        findViewById<Slider>(R.id.setReserve).value = (prefs.batteryReserve / 5 * 5).toFloat().coerceIn(0f, 60f)
+        findViewById<TextView>(R.id.setReserveText).text = "${prefs.batteryReserve}%"
         renderForecastSettings()
         binding = false
     }

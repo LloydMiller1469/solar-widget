@@ -159,7 +159,7 @@ object Widgets {
         if (stale && kind == WidgetKind.CLASSIC) v.setTextViewText(R.id.battStatus, "Last reading")
 
         // ---- Time estimate, or a warning when the readings are old ----
-        val estimate = if (snap == null || stale) null else Insights.shortEstimate(snap, prefs.batteryKwh, ChargeForecast.plan(prefs, snap))
+        val estimate = if (snap == null || stale) null else Insights.shortEstimate(snap, prefs.batteryKwh, ChargeForecast.plan(prefs, snap), prefs.batteryReserve)
         val warning = when {
             !stale -> null
             kind == WidgetKind.STRIP || kind == WidgetKind.BIG -> "Since ${time(readAt)}"
