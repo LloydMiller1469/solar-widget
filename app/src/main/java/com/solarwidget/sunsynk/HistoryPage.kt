@@ -126,20 +126,10 @@ class HistoryPage(private val activity: AppCompatActivity, root: View) {
             val (xs, ys) = Energy.dayPoints(socSeries)
             val primary = MaterialColors.getColor(soc, androidx.appcompat.R.attr.colorPrimary)
             soc.emptyText = "No battery readings"
-            val lines = arrayListOf(LineChartView.Line("Battery", primary, xs, ys, true))
-            var est: String? = null
-            if (today && xs.isNotEmpty()) {
-                // Dashed: where the battery is heading for the rest of today.
-                prefs.snapshot?.let { snap -> ChargeForecast.project(prefs, snap, xs.last(), ys.last()) }?.let { pr ->
-                    if (pr.xs.size > 1) lines.add(LineChartView.Line("Estimate", primary, pr.xs, pr.ys, false, dashed = true))
-                    est = pr.label
-                }
-                // Faint dashed line at the level the inverter stops at.
-                val r = prefs.batteryReserve.toFloat()
-                if (r > 0f) lines.add(LineChartView.Line("Stops at ${prefs.batteryReserve}%",
-                    MaterialColors.getColor(soc, com.google.android.material.R.attr.colorOutline),
-                    floatArrayOf(0f, 24f), floatArrayOf(r, r), false, dashed = true))
-            }
+            // Today: a dashed estimate for the rest of the day and a line at the cut-off level.
+            val (lines, est) = if (today) ChargeForecast.batteryLines(prefs, xs, ys, primary,
+                MaterialColors.getColor(soc, com.google.android.material.R.attr.colorOutline))
+                else listOf(LineChartView.Line("Battery", primary, xs, ys, true)) to null
             soc.setLines(lines, 0f to 100f)
             socNow.text = if (ys.isEmpty()) "" else "${ys.last().toInt()}%" + if (today) " now" else " at end of day"
             socEst.text = est?.let { "┄ $it" }

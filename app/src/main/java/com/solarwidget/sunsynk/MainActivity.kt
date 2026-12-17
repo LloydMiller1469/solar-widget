@@ -713,7 +713,15 @@ class MainActivity : AppCompatActivity() {
                 chart.showNow = true
                 if (part == Part.BATTERY) {
                     chart.percent = true
-                    chart.setLines(listOf(LineChartView.Line("Battery", MaterialColors.getColor(chart, androidx.appcompat.R.attr.colorPrimary), xs, ys, true)), 0f to 100f)
+                    // Same as History: a dashed estimate for the rest of today and a line at the cut-off level.
+                    val (lines, est) = ChargeForecast.batteryLines(prefs, xs, ys,
+                        MaterialColors.getColor(chart, androidx.appcompat.R.attr.colorPrimary),
+                        MaterialColors.getColor(chart, com.google.android.material.R.attr.colorOutline))
+                    chart.setLines(lines, 0f to 100f)
+                    v.findViewById<TextView>(R.id.detChartNote).apply {
+                        text = est?.let { "┄ $it" }
+                        visibility = if (est != null) View.VISIBLE else View.GONE
+                    }
                     v.findViewById<TextView>(R.id.detChartTitle).text = "Battery level today"
                     v.findViewById<TextView>(R.id.detChartRight).text = if (ys.isNotEmpty()) "${ys.last().roundToInt()}% now" else ""
                 } else {

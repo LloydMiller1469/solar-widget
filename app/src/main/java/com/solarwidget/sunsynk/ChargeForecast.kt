@@ -126,6 +126,25 @@ object ChargeForecast {
         return Projection(xs.toFloatArray(), ys.toFloatArray(), label)
     }
 
+    /**
+     * Today's battery-level chart lines: the readings, a dashed estimate for the rest of the day and a faint
+     * line at the cut-off level. Also returns the estimate in words. Used by History and the battery panel.
+     */
+    fun batteryLines(p: Prefs, xs: FloatArray, ys: FloatArray, color: Int, outline: Int): Pair<List<LineChartView.Line>, String?> {
+        val lines = arrayListOf(LineChartView.Line("Battery", color, xs, ys, true))
+        var est: String? = null
+        if (xs.isNotEmpty()) {
+            p.snapshot?.let { project(p, it, xs.last(), ys.last()) }?.let { pr ->
+                if (pr.xs.size > 1) lines.add(LineChartView.Line("Estimate", color, pr.xs, pr.ys, false, dashed = true))
+                est = pr.label
+            }
+        }
+        val r = p.batteryReserve.toFloat()
+        if (r > 0f) lines.add(LineChartView.Line("Stops at ${p.batteryReserve}%", outline,
+            floatArrayOf(0f, 24f), floatArrayOf(r, r), false, dashed = true))
+        return lines to est
+    }
+
     /** Forecast power (kW) at a moment, between the forecast's points. */
     private fun powerAt(pts: List<FcPoint>, t: Long): Double {
         if (pts.isEmpty()) return 0.0
