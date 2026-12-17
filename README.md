@@ -80,7 +80,7 @@ The app tells you on its Home screen when a newer version is available.
   - Battery: time estimate (and whether it uses the forecast), voltage, current, temperature, size, and energy charged and discharged today
   - Grid: on or off, voltage, frequency, energy bought and sold today, and the last outage
   - Home: energy used today, today's peak, and the backup circuit compared with other circuits
-  - Each panel has a chart of today that you can touch for exact values
+  - Each panel has a chart of today that you can touch for exact values. The battery panel's chart also shows the dashed estimate for the rest of the day
 - **Solar forecast** (optional): how much solar to expect today and tomorrow, with a dashed line in the Today
   chart for the rest of the day. When tomorrow looks clearly weaker or sunnier, a tip suggests when to run
   heavy appliances. Tap the card to see each day hour by hour, its best hours and peak, and for today when
