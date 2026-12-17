@@ -161,6 +161,21 @@ class LineChartView(context: Context, attrs: AttributeSet? = null) : ChartView(c
 
     fun setLines(l: List<Line>, fixedRange: Pair<Float, Float>? = null) {
         lines = l; fixed = fixedRange; selected = -1; invalidate()
+        contentDescription = describe()
+    }
+
+    /** What a screen reader says for the chart: the high point, latest value and total for each line. */
+    private fun describe(): String {
+        if (lines.isEmpty() || lines.all { it.xs.isEmpty() }) return emptyText
+        fun t(h: Float): String { val m = (h * 60).toInt().coerceIn(0, 24 * 60 - 1); return "%d:%02d".format(m / 60, m % 60) }
+        fun v(x: Float) = if (percent) "${x.toInt()}%" else "%.1f $unit".format(x).trim()
+        return "Chart. " + lines.filter { it.xs.isNotEmpty() }.joinToString(" ") { line ->
+            val i = line.ys.indices.maxByOrNull { line.ys[it] } ?: 0
+            val kind = if (line.dashed) "${line.title} (estimate)" else line.title
+            val last = line.ys.last()
+            "$kind: highest ${v(line.ys[i])} at ${t(line.xs[i])}, " +
+                (if (line.dashed) "ending at ${v(last)} at ${t(line.xs.last())}." else "latest ${v(last)} at ${t(line.xs.last())}.")
+        }
     }
 
     private fun x(h: Float) = pl + h / 24f * (pr - pl)
@@ -246,6 +261,10 @@ class BarChartView(context: Context, attrs: AttributeSet? = null) : ChartView(co
 
     fun setBars(categoryLabels: List<String>, b: List<Bars>) {
         labels = categoryLabels; bars = b; selected = -1; invalidate()
+        contentDescription = if (bars.isEmpty() || labels.isEmpty()) emptyText else "Bar chart. " + bars.joinToString(" ") { bar ->
+            val i = bar.values.indices.maxByOrNull { bar.values[it] } ?: 0
+            "${bar.title}: total %.0f $unit, most %.1f $unit on ${labels.getOrElse(i) { "" }}.".format(bar.values.sum(), bar.values.getOrElse(i) { 0f })
+        }
     }
 
     override fun indexAt(x: Float): Int {

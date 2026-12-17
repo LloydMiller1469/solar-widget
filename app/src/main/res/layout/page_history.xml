@@ -112,7 +112,7 @@
                         android:id="@+id/histLegend"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        app:chipSpacingHorizontal="6dp"
+                        app:chipSpacingHorizontal="4dp"
                         app:singleLine="true" />
                 </HorizontalScrollView>
                 <TextView

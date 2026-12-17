@@ -151,6 +151,23 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("fcHintDismissed", false)
         set(v) = sp.edit { putBoolean("fcHintDismissed", v) }
 
+    /** Home: the order of the cards, which are hidden, and the one-row Live diagram. */
+    var homeOrder: List<String>
+        get() = sp.getString("homeOrder", "").orEmpty().split(",").filter { it.isNotBlank() }
+        set(v) = sp.edit { putString("homeOrder", v.joinToString(",")) }
+    var homeHidden: Set<String>
+        get() = sp.getString("homeHidden", "").orEmpty().split(",").filter { it.isNotBlank() }.toSet()
+        set(v) = sp.edit { putString("homeHidden", v.joinToString(",")) }
+    var liveCompact: Boolean
+        get() = sp.getBoolean("liveCompact", false)
+        set(v) = sp.edit { putBoolean("liveCompact", v) }
+    /** True once "Battery stops at" has been set (even to 0%). */
+    val reserveSet: Boolean get() = sp.contains("battReserve")
+    /** The first-run checklist on Home. */
+    var checklistHidden: Boolean
+        get() = sp.getBoolean("checklistHidden", false)
+        set(v) = sp.edit { putBoolean("checklistHidden", v) }
+
     /** History: draw yesterday's solar for comparison. */
     var compareYesterday: Boolean
         get() = sp.getBoolean("compareYesterday", false)

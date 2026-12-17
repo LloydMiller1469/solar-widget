@@ -11,4 +11,6 @@
     android:initialLayout="@layout/widget_flow"
     android:previewLayout="@layout/widget_flow"
     android:description="@string/desc_flow"
+    android:configure="com.solarwidget.sunsynk.WidgetConfigActivity"
+    android:widgetFeatures="reconfigurable"
     android:widgetCategory="home_screen" />

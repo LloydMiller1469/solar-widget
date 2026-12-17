@@ -22,7 +22,9 @@ enum class WidgetKind(val layout: Int, val provider: Class<out BaseSolarWidget>)
     FLOW(R.layout.widget_flow, FlowWidget::class.java),
     BIG(R.layout.widget_big, BigWidget::class.java),
     STRIP(R.layout.widget_strip, StripWidget::class.java),
-    DOT(R.layout.widget_dot, DotWidget::class.java)
+    DOT(R.layout.widget_dot, DotWidget::class.java),
+    /** One widget that changes with its size: 2×1 strip, 2×2 big battery, 4×2 ring, 4×3 energy flow. */
+    ADAPTIVE(R.layout.widget_ring, AdaptiveWidget::class.java)
 }
 
 // Kept as SolarWidgetProvider so widgets added with the first version keep working.
@@ -36,12 +38,12 @@ class FlowWidget : BaseSolarWidget(WidgetKind.FLOW)
 class BigWidget : BaseSolarWidget(WidgetKind.BIG)
 class StripWidget : BaseSolarWidget(WidgetKind.STRIP)
 class DotWidget : BaseSolarWidget(WidgetKind.DOT)
+class AdaptiveWidget : BaseSolarWidget(WidgetKind.ADAPTIVE)
 
 abstract class BaseSolarWidget(private val kind: WidgetKind) : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        val views = Widgets.build(context, kind)
-        ids.forEach { manager.updateAppWidget(it, views) }
+        ids.forEach { manager.updateAppWidget(it, Widgets.buildFor(context, kind, it, manager)) }
         Scheduler.schedulePeriodic(context)
         val prefs = Prefs(context)
         val age = System.currentTimeMillis() - (prefs.snapshot?.fetchedAt ?: 0L)
@@ -49,8 +51,10 @@ abstract class BaseSolarWidget(private val kind: WidgetKind) : AppWidgetProvider
     }
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) {
-        manager.updateAppWidget(id, Widgets.build(context, kind))
+        manager.updateAppWidget(id, Widgets.buildFor(context, kind, id, manager))
     }
+
+    override fun onDeleted(context: Context, ids: IntArray) = WidgetConfigs.remove(context, ids)
 
     override fun onEnabled(context: Context) = Scheduler.schedulePeriodic(context)
 
@@ -84,20 +88,45 @@ object Widgets {
         val m = AppWidgetManager.getInstance(context)
         for (kind in WidgetKind.entries) {
             val ids = m.getAppWidgetIds(ComponentName(context, kind.provider))
-            if (ids.isEmpty()) continue
-            val views = build(context, kind)
-            ids.forEach { m.updateAppWidget(it, views) }
+            ids.forEach { m.updateAppWidget(it, buildFor(context, kind, it, m)) }
         }
     }
 
     /** Readings older than this are shown dimmed with a warning. */
     private const val STALE_MS = 30 * 60_000L
 
-    fun build(context: Context, kind: WidgetKind): RemoteViews {
+    /** One placed widget, with its own settings; the resizable one gets a layout for each size. */
+    fun buildFor(context: Context, kind: WidgetKind, id: Int, m: AppWidgetManager): RemoteViews {
+        val cfg = WidgetConfigs.get(context, id)
+        if (kind != WidgetKind.ADAPTIVE) return build(context, kind, cfg, id)
+        if (Build.VERSION.SDK_INT >= 31) return RemoteViews(mapOf(
+            android.util.SizeF(100f, 30f) to build(context, WidgetKind.STRIP, cfg, id),
+            android.util.SizeF(100f, 100f) to build(context, WidgetKind.BIG, cfg, id),
+            android.util.SizeF(220f, 95f) to build(context, WidgetKind.RING, cfg, id),
+            android.util.SizeF(280f, 200f) to build(context, WidgetKind.FLOW, cfg, id)))
+        // Older Android: pick the layout from the size the launcher reports.
+        val o = m.getAppWidgetOptions(id)
+        val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+        val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+        return build(context, adaptiveKind(w, h), cfg, id)
+    }
+
+    fun adaptiveKind(w: Int, h: Int) = when {
+        w >= 280 && h >= 200 -> WidgetKind.FLOW
+        w >= 220 && h >= 95 -> WidgetKind.RING
+        h >= 100 -> WidgetKind.BIG
+        else -> WidgetKind.STRIP
+    }
+
+    fun build(context: Context, kind0: WidgetKind, cfg: WidgetConfig = WidgetConfig(), widgetId: Int = -1): RemoteViews {
+        val kind = if (kind0 == WidgetKind.ADAPTIVE) WidgetKind.RING else kind0
         val prefs = Prefs(context)
         val v = RemoteViews(context.packageName, kind.layout)
-        val t = Tinter(v, Themes.resolve(context, prefs.widgetTheme))
-        val snap = prefs.snapshot
+        val t = Tinter(v, Themes.resolve(context, cfg.theme ?: prefs.widgetTheme))
+        // A widget set to another system shows that system's readings (without the battery estimate,
+        // which is worked out for the app's own system).
+        val other = cfg.plantId != 0L && cfg.plantId != prefs.plantId
+        val snap = if (other) WidgetConfigs.snapshot(context, cfg.plantId) else prefs.snapshot
 
         // When the inverter last reported: its own timestamp if we have one, otherwise when we fetched.
         val readAt = snap?.let { s -> prefs.lastReadingAt.takeIf { it in 1..s.fetchedAt } ?: s.fetchedAt } ?: 0L
@@ -162,7 +191,7 @@ object Widgets {
         if (stale && kind == WidgetKind.CLASSIC) v.setTextViewText(R.id.battStatus, "Last reading")
 
         // ---- Time estimate, or a warning when the readings are old ----
-        val estimate = if (snap == null || stale) null else Insights.shortEstimate(snap, prefs.batteryKwh, ChargeForecast.plan(prefs, snap), prefs.batteryReserve)
+        val estimate = if (snap == null || stale || other) null else Insights.shortEstimate(snap, prefs.batteryKwh, ChargeForecast.plan(prefs, snap), prefs.batteryReserve)
         val warning = when {
             !stale -> null
             kind == WidgetKind.STRIP || kind == WidgetKind.BIG -> "Since ${time(readAt)}"
@@ -210,11 +239,23 @@ object Widgets {
         v.setOnClickPendingIntent(R.id.refresh, PendingIntent.getBroadcast(
             context, kind.ordinal, refresh, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
 
-        // Tapping the widget opens this app.
-        val target = Intent(context, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        v.setOnClickPendingIntent(R.id.root, PendingIntent.getActivity(
-            context, 100, target, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+        // Tapping the widget: opens the app (or a part of it), or refreshes, as set for this widget.
+        val code = if (widgetId < 0) 100 else 1000 + widgetId * 8 + cfg.tap.ordinal
+        val tap = if (cfg.tap == WidgetTap.REFRESH) {
+            PendingIntent.getBroadcast(context, code, Intent(context, kind.provider).setAction(ACTION_REFRESH),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        } else {
+            val target = Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            when (cfg.tap) {
+                WidgetTap.BATTERY -> target.putExtra("open", "battery")
+                WidgetTap.HISTORY -> target.putExtra("open", "history")
+                WidgetTap.FORECAST -> target.putExtra("open", "forecast")
+                else -> {}
+            }
+            PendingIntent.getActivity(context, code, target, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        }
+        v.setOnClickPendingIntent(R.id.root, tap)
         return v
     }
 

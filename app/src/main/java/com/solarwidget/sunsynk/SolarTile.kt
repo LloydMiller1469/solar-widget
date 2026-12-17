@@ -63,7 +63,7 @@ class SolarTile : TileService() {
 
         /** Asks the system to redraw the tile with the latest reading. */
         fun refresh(context: Context) {
-            try { requestListeningState(context, ComponentName(context, SolarTile::class.java)) } catch (_: Exception) { }
+            try { TileService.requestListeningState(context, ComponentName(context, SolarTile::class.java)) } catch (_: Exception) { }
         }
     }
 }

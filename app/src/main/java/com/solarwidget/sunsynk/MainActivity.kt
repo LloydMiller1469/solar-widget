@@ -22,6 +22,7 @@ import android.transition.TransitionManager
 import com.google.android.material.color.MaterialColors
 import android.widget.TextView
 import android.widget.Toast
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
@@ -50,6 +51,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         prefs = Prefs(this)
+        val restored = Backup.restoreIfNew(this)
         repo = Repository(this)
 
         nav = findViewById(R.id.navBar)
@@ -74,6 +76,17 @@ class MainActivity : AppCompatActivity() {
         if (prefs.isSignedIn || smokeTest) showPage(R.id.navHome) else showSignIn()
         checkForUpdate()
         handleOpen(intent)
+        if (restored) Toast.makeText(this, "Settings restored from your backup. Sign in to carry on.", Toast.LENGTH_LONG).show()
+    }
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (::history.isInitialized && pages[R.id.navHistory]?.visibility == View.VISIBLE) history.onTouch(ev)
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        Backup.save(this)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -230,6 +243,13 @@ class MainActivity : AppCompatActivity() {
             renderForecast()
         }
         findViewById<LineChartView>(R.id.homeToday).apply { unit = "kW"; showNow = true }
+        findViewById<View>(R.id.homeCustomise).setOnClickListener { openCustomise() }
+        findViewById<View>(R.id.homeChecklistHide).setOnClickListener {
+            prefs.checklistHidden = true
+            renderChecklist()
+            Toast.makeText(this, "You can finish setting up in Settings any time", Toast.LENGTH_SHORT).show()
+        }
+        arrangeHome()
         findViewById<View>(R.id.homeUpdateButton).setOnClickListener {
             startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(UpdateCheck.DOWNLOAD)))
         }
@@ -264,6 +284,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderHome() {
+        renderChecklist()
         val snap = prefs.snapshot
         findViewById<TextView>(R.id.homeTitle).text = prefs.plantName.ifBlank { "My home" }
         findViewById<TextView>(R.id.homeUpdated).text = if (snap != null) "Updated ${time(snap.fetchedAt)}" else ""
@@ -277,6 +298,7 @@ class MainActivity : AppCompatActivity() {
             findViewById<View>(R.id.homeEstimateRow).visibility = View.GONE
             return
         }
+        renderCompactFlow(snap)
         sentence.text = Insights.sentence(snap, prefs.gridUp,
             getColor(R.color.text_solar), getColor(R.color.chart_battery), getColor(R.color.chart_grid))
         findViewById<TextView>(R.id.homeSoc).text = snap.socText
@@ -583,15 +605,38 @@ class MainActivity : AppCompatActivity() {
         val j = prefs.todayStats?.let { runCatching { org.json.JSONObject(it) }.getOrNull() }
         box.removeAllViews()
         if (j == null || j.optString("date") != LocalDate.now().toString()) return
-        if (j.has("solar")) stat(box, "Solar today", "%.1f kWh".format(j.optDouble("solar")))
-        if (j.has("home")) stat(box, "Home today", "%.1f kWh".format(j.optDouble("home")))
-        if (j.has("sun")) stat(box, "From the sun", "${j.optInt("sun")}%", j.optInt("sun"))
+        // Large text: two tiles per row so the numbers aren't squeezed.
+        val perRow = if (largeText) 2 else 3
+        box.orientation = LinearLayout.VERTICAL
+        var row: LinearLayout? = null
+        fun next(): LinearLayout {
+            val r = row
+            if (r != null && r.childCount < perRow) return r
+            return LinearLayout(this).also {
+                it.orientation = LinearLayout.HORIZONTAL
+                it.isBaselineAligned = false
+                val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                if (box.childCount > 0) lp.topMargin = (8 * resources.displayMetrics.density).toInt()
+                box.addView(it, lp); row = it
+            }
+        }
+        if (j.has("solar")) stat(next(), "Solar today", "%.1f kWh".format(j.optDouble("solar")))
+        if (j.has("home")) stat(next(), "Home today", "%.1f kWh".format(j.optDouble("home")))
+        if (j.has("sun")) stat(next(), "From the sun", "${j.optInt("sun")}%", j.optInt("sun"))
+        // Keep an odd tile the same width as the others.
+        row?.let { r -> while (r.childCount in 1 until perRow) r.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply {
+            marginStart = (8 * resources.displayMetrics.density).toInt() }) }
+        for (i in 0 until box.childCount) equalHeights(box.getChildAt(i) as LinearLayout)
     }
+
+    /** Text size set to large in Android settings. */
+    private val largeText get() = resources.configuration.fontScale >= 1.3f
 
     private fun stat(box: LinearLayout, label: String, value: String, bar: Int? = null) {
         val v = LayoutInflater.from(this).inflate(R.layout.item_stat, box, false)
-        v.findViewById<TextView>(R.id.statLabel).text = label
+        v.findViewById<TextView>(R.id.statLabel).apply { text = label; if (largeText) maxLines = 2 }
         v.findViewById<TextView>(R.id.statValue).text = value
+        v.contentDescription = "$label: $value"
         if (bar != null) v.findViewById<com.google.android.material.progressindicator.LinearProgressIndicator>(R.id.statBar).apply {
             progress = bar.coerceIn(0, 100); visibility = View.VISIBLE
         }
@@ -892,6 +937,7 @@ class MainActivity : AppCompatActivity() {
     private fun setUpWidgets() {
         val list = findViewById<LinearLayout>(R.id.widgetsList)
         val items = listOf(
+            Triple(WidgetKind.ADAPTIVE, "Resizable", "2 × 1 to 4 × 3 · changes as you resize it"),
             Triple(WidgetKind.CLASSIC, "Classic", "4 × 2 · battery, solar, home and grid"),
             Triple(WidgetKind.RING, "Battery ring", "4 × 2 · battery ring with readings"),
             Triple(WidgetKind.FLOW, "Energy flow", "4 × 3 · where power is flowing"),
@@ -946,7 +992,8 @@ class MainActivity : AppCompatActivity() {
     /** Natural size of each widget in dp, used to scale its preview to fit the card. */
     private val previewSize = mapOf(
         WidgetKind.CLASSIC to (320 to 150), WidgetKind.RING to (320 to 150), WidgetKind.FLOW to (300 to 224),
-        WidgetKind.BIG to (160 to 160), WidgetKind.STRIP to (190 to 66), WidgetKind.DOT to (72 to 72)
+        WidgetKind.BIG to (160 to 160), WidgetKind.STRIP to (190 to 66), WidgetKind.DOT to (72 to 72),
+        WidgetKind.ADAPTIVE to (320 to 150)
     )
 
     /** Draws every widget preview with the real widget layout, current readings and colours. */
@@ -1092,6 +1139,7 @@ class MainActivity : AppCompatActivity() {
         setUpForecastSettings()
 
         val version = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "" }
+        setUpSections()
         findViewById<TextView>(R.id.setAbout).text =
             "Version $version · Unofficial app, not affiliated with Sunsynk. Your password is stored encrypted on this phone and only sent to Sunsynk."
     }
@@ -1135,7 +1183,370 @@ class MainActivity : AppCompatActivity() {
         findViewById<Slider>(R.id.setReserve).value = (prefs.batteryReserve / 5 * 5).toFloat().coerceIn(0f, 60f)
         findViewById<TextView>(R.id.setReserveText).text = "${prefs.batteryReserve}%"
         renderForecastSettings()
+        renderSummaries()
         binding = false
+    }
+
+    // ---------------- Customise Home ----------------
+
+    /** The cards on Home that can be moved or hidden, in their usual order. */
+    private val homeCards = linkedMapOf(
+        "battery" to ("Battery" to "Level and time left"),
+        "live" to ("Live" to "Where power is going now"),
+        "totals" to ("Today's totals" to "Solar, home and share from the sun"),
+        "today" to ("Today chart" to "Solar and home through the day"),
+        "forecast" to ("Solar forecast" to "Today and tomorrow")
+    )
+    private val homeSlots = HashMap<String, LinearLayout>()
+
+    /** Puts the Home cards in the saved order and hides the ones switched off. */
+    private fun arrangeHome() {
+        val column = findViewById<LinearLayout>(R.id.homeColumn)
+        if (homeSlots.isEmpty()) {
+            val members = mapOf(
+                "battery" to listOf(R.id.homeBatteryCard), "live" to listOf(R.id.homeLiveCard),
+                "totals" to listOf(R.id.homeStats), "today" to listOf(R.id.homeTodayCard),
+                "forecast" to listOf(R.id.homeForecastCard, R.id.fcHintCard))
+            for ((key, ids) in members) {
+                val views = ids.map { findViewById<View>(it) }
+                val at = column.indexOfChild(views.first())
+                val slot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                views.forEach { column.removeView(it); slot.addView(it) }
+                column.addView(slot, at, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                homeSlots[key] = slot
+            }
+        }
+        val order = (prefs.homeOrder.filter { it in homeCards } + homeCards.keys).distinct()
+        val hidden = prefs.homeHidden
+        val first = homeSlots.values.minOf { column.indexOfChild(it) }
+        homeSlots.values.forEach { column.removeView(it) }
+        order.forEachIndexed { i, key ->
+            val slot = homeSlots.getValue(key)
+            column.addView(slot, first + i)
+            slot.visibility = if (key in hidden) View.GONE else View.VISIBLE
+        }
+        val compact = prefs.liveCompact || largeText
+        flow.visibility = if (compact) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.homeFlowCompact).visibility = if (compact) View.VISIBLE else View.GONE
+        prefs.snapshot?.let { renderCompactFlow(it) }
+    }
+
+    private fun openCustomise() {
+        val dialog = BottomSheetDialog(this)
+        val v = LayoutInflater.from(this).inflate(R.layout.sheet_customise, null)
+        dialog.setContentView(v)
+        dialog.behavior.skipCollapsed = true
+        dialog.behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+        val order = (prefs.homeOrder.filter { it in homeCards } + homeCards.keys).distinct().toMutableList()
+        val hidden = prefs.homeHidden.toMutableSet()
+        fun save() { prefs.homeOrder = order; prefs.homeHidden = hidden; arrangeHome() }
+
+        val list = v.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.csList)
+        list.layoutManager = androidx.recyclerview.widget.LinearLayoutManager(this)
+        lateinit var touch: androidx.recyclerview.widget.ItemTouchHelper
+        class Holder(val view: View) : androidx.recyclerview.widget.RecyclerView.ViewHolder(view)
+        val adapter = object : androidx.recyclerview.widget.RecyclerView.Adapter<Holder>() {
+            override fun getItemCount() = order.size
+            override fun onCreateViewHolder(parent: android.view.ViewGroup, type: Int) =
+                Holder(LayoutInflater.from(parent.context).inflate(R.layout.item_home_card, parent, false))
+            @android.annotation.SuppressLint("ClickableViewAccessibility")
+            override fun onBindViewHolder(h: Holder, pos: Int) {
+                val key = order[pos]
+                val (title, sub) = homeCards.getValue(key)
+                h.view.findViewById<TextView>(R.id.hcTitle).text = title
+                h.view.findViewById<TextView>(R.id.hcSub).text = sub
+                val sw = h.view.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.hcShow)
+                sw.setOnCheckedChangeListener(null)
+                sw.isChecked = key !in hidden
+                sw.contentDescription = "Show $title"
+                sw.setOnCheckedChangeListener { _, on -> if (on) hidden.remove(key) else hidden.add(key); save() }
+                h.view.findViewById<View>(R.id.hcHandle).setOnTouchListener { _, e ->
+                    if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) touch.startDrag(h)
+                    false
+                }
+                // Without dragging (TalkBack, switch access): move up or down from the actions menu.
+                @Suppress("UNCHECKED_CAST")
+                (h.view.tag as? List<Int>)?.forEach { androidx.core.view.ViewCompat.removeAccessibilityAction(h.view, it) }
+                val ids = ArrayList<Int>()
+                if (pos > 0) ids += androidx.core.view.ViewCompat.addAccessibilityAction(h.view, "Move $title up") { _, _ ->
+                    java.util.Collections.swap(order, pos, pos - 1); notifyDataSetChanged(); save(); true }
+                if (pos < order.size - 1) ids += androidx.core.view.ViewCompat.addAccessibilityAction(h.view, "Move $title down") { _, _ ->
+                    java.util.Collections.swap(order, pos, pos + 1); notifyDataSetChanged(); save(); true }
+                h.view.tag = ids
+            }
+        }
+        touch = androidx.recyclerview.widget.ItemTouchHelper(object : androidx.recyclerview.widget.ItemTouchHelper.SimpleCallback(
+            androidx.recyclerview.widget.ItemTouchHelper.UP or androidx.recyclerview.widget.ItemTouchHelper.DOWN, 0) {
+            override fun onMove(rv: androidx.recyclerview.widget.RecyclerView, a: androidx.recyclerview.widget.RecyclerView.ViewHolder,
+                                b: androidx.recyclerview.widget.RecyclerView.ViewHolder): Boolean {
+                val from = a.bindingAdapterPosition; val to = b.bindingAdapterPosition
+                java.util.Collections.swap(order, from, to)
+                adapter.notifyItemMoved(from, to)
+                return true
+            }
+            override fun onSwiped(vh: androidx.recyclerview.widget.RecyclerView.ViewHolder, dir: Int) {}
+            override fun isLongPressDragEnabled() = true
+            override fun clearView(rv: androidx.recyclerview.widget.RecyclerView, vh: androidx.recyclerview.widget.RecyclerView.ViewHolder) {
+                super.clearView(rv, vh); vh.itemView.elevation = 0f; save(); adapter.notifyDataSetChanged()
+            }
+            override fun onSelectedChanged(vh: androidx.recyclerview.widget.RecyclerView.ViewHolder?, state: Int) {
+                super.onSelectedChanged(vh, state)
+                if (state == androidx.recyclerview.widget.ItemTouchHelper.ACTION_STATE_DRAG) vh?.itemView?.elevation = 8 * resources.displayMetrics.density
+            }
+        })
+        list.adapter = adapter
+        touch.attachToRecyclerView(list)
+        list.addItemDecoration(object : androidx.recyclerview.widget.RecyclerView.ItemDecoration() {
+            override fun getItemOffsets(out: android.graphics.Rect, view: View, parent: androidx.recyclerview.widget.RecyclerView,
+                                        state: androidx.recyclerview.widget.RecyclerView.State) { out.bottom = (2 * resources.displayMetrics.density).toInt() }
+        })
+        list.clipToOutline = true
+        list.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: View, o: android.graphics.Outline) =
+                o.setRoundRect(0, 0, view.width, view.height, 16 * resources.displayMetrics.density)
+        }
+
+        val live = v.findViewById<MaterialButtonToggleGroup>(R.id.csLive)
+        live.check(if (prefs.liveCompact) R.id.csLiveCompact else R.id.csLiveFull)
+        live.addOnButtonCheckedListener { _, id, checked -> if (checked) { prefs.liveCompact = id == R.id.csLiveCompact; arrangeHome() } }
+        v.findViewById<View>(R.id.csReset).setOnClickListener {
+            order.clear(); order.addAll(homeCards.keys); hidden.clear()
+            prefs.liveCompact = false; live.check(R.id.csLiveFull)
+            adapter.notifyDataSetChanged(); save()
+        }
+        dialog.show()
+    }
+
+    /** The Live diagram as one row of four (or a list, with large text). Each part opens its details. */
+    private fun renderCompactFlow(s: Snapshot) {
+        val box = findViewById<LinearLayout>(R.id.homeFlowCompact)
+        if (box.visibility != View.VISIBLE) return
+        box.removeAllViews()
+        val list = largeText
+        box.orientation = if (list) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        val gridUp = prefs.gridUp
+        data class Cell(val part: Part, val icon: Int, val color: Int, val value: String, val label: String)
+        val cells = listOf(
+            Cell(Part.SOLAR, R.drawable.ic_sun, R.color.chart_solar, Snapshot.power(s.pvW), "Solar"),
+            Cell(Part.BATTERY, R.drawable.ic_battery, R.color.chart_battery, s.socText,
+                when { s.charging -> "Charging ${Snapshot.power(kotlin.math.abs(s.battW))}"; s.discharging -> "Using ${Snapshot.power(kotlin.math.abs(s.battW))}"; else -> "Battery idle" }),
+            Cell(Part.GRID, if (gridUp == false) R.drawable.ic_plug_off else R.drawable.ic_grid, R.color.chart_grid,
+                if (gridUp == false) "Off" else Snapshot.power(kotlin.math.abs(s.gridW)),
+                when { gridUp == false -> "Grid is off"; s.exporting -> "Selling"; s.importing -> "Buying"; else -> "Grid" }),
+            Cell(Part.HOME, R.drawable.ic_home, R.color.chart_home, Snapshot.power(s.loadW), "Home using"))
+        val dp = resources.displayMetrics.density
+        for (c in cells) {
+            val v = LayoutInflater.from(this).inflate(R.layout.item_flow_cell, box, false) as LinearLayout
+            val color = getColor(c.color)
+            v.findViewById<View>(R.id.fcellDot).backgroundTintList = ColorStateList.valueOf((color and 0x00FFFFFF) or (0x33 shl 24))
+            v.findViewById<android.widget.ImageView>(R.id.fcellIcon).apply { setImageResource(c.icon); imageTintList = ColorStateList.valueOf(color) }
+            v.findViewById<TextView>(R.id.fcellValue).text = c.value
+            v.findViewById<TextView>(R.id.fcellLabel).text = c.label
+            v.contentDescription = "${c.part.title}: ${c.value}, ${c.label}. Opens details"
+            v.setOnClickListener { openDetail(c.part) }
+            if (list) {
+                v.orientation = LinearLayout.HORIZONTAL
+                v.gravity = android.view.Gravity.CENTER_VERTICAL
+                v.setPadding((8 * dp).toInt(), (10 * dp).toInt(), (8 * dp).toInt(), (10 * dp).toInt())
+                val t = v.findViewById<LinearLayout>(R.id.fcellText)
+                t.gravity = android.view.Gravity.START
+                (t.layoutParams as LinearLayout.LayoutParams).apply { marginStart = (14 * dp).toInt(); width = 0; weight = 1f }
+                box.addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            } else box.addView(v)
+        }
+    }
+
+    // ---------------- First-run checklist ----------------
+
+    private fun renderChecklist() {
+        val card = findViewById<View>(R.id.homeChecklist)
+        val signedIn = prefs.isSignedIn || Repository.example
+        data class Step(val title: String, val sub: String, val done: Boolean, val action: String, val go: () -> Unit)
+        val anyAlert = prefs.alertLow || prefs.alertGridOff || prefs.alertGridBack || prefs.alertOffline || prefs.alertSummary
+        val steps = listOf(
+            Step("Sign in", "Your Sunsynk or Deye account", signedIn, "Sign in") { showSignIn() },
+            Step("Battery size", if (prefs.batteryKwh > 0) "%.1f kWh".format(prefs.batteryKwh) else "For time-left estimates",
+                prefs.batteryKwh > 0, "Set") { openSection("Battery") },
+            Step("Battery stops at", "Your inverter's lowest level", prefs.reserveSet, "Set") { openSection("Battery") },
+            Step("Solar forecast", "Charge estimates use it", Forecasts.isSetUp(prefs), "Set up") { openSection("Forecast") },
+            Step("Add a widget", "Battery on your home screen", Widgets.anyPlaced(this), "Add") { pinWidget() },
+            Step("Alerts", "Battery low, grid off", anyAlert, "Choose") { openSection("Alerts") })
+        val done = steps.count { it.done }
+        if (prefs.checklistHidden || done == steps.size || !signedIn) { card.visibility = View.GONE; return }
+        card.visibility = View.VISIBLE
+        findViewById<TextView>(R.id.homeChecklistCount).text = "$done of ${steps.size} done"
+        findViewById<com.google.android.material.progressindicator.LinearProgressIndicator>(R.id.homeChecklistBar)
+            .apply { max = steps.size; setProgressCompat(done, false) }
+        val box = findViewById<LinearLayout>(R.id.homeChecklistSteps)
+        box.removeAllViews()
+        val dp = resources.displayMetrics.density
+        for (st in steps) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
+                minimumHeight = (48 * dp).toInt()
+            }
+            val icon = android.widget.ImageView(this).apply {
+                setImageResource(if (st.done) R.drawable.ic_check else R.drawable.circle)
+                imageTintList = ColorStateList.valueOf(if (st.done) getColor(R.color.chart_battery)
+                    else MaterialColors.getColor(this, com.google.android.material.R.attr.colorOutlineVariant))
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            row.addView(icon, LinearLayout.LayoutParams((20 * dp).toInt(), (20 * dp).toInt()))
+            val text = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            text.addView(TextView(this).apply {
+                this.text = st.title
+                setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyLarge)
+                if (st.done) { alpha = 0.6f; paintFlags = paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG }
+            })
+            if (!st.done) text.addView(TextView(this).apply {
+                this.text = st.sub
+                setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodySmall)
+                setTextColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant))
+            })
+            row.addView(text, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = (14 * dp).toInt() })
+            if (!st.done) row.addView(MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                this.text = st.action
+                minWidth = 0; minimumWidth = 0
+                contentDescription = "${st.action}: ${st.title}"
+                setOnClickListener { st.go() }
+            })
+            row.contentDescription = if (st.done) "${st.title}: done" else null
+            box.addView(row)
+        }
+    }
+
+    /** Asks the launcher to add the battery ring widget; falls back to the Widgets tab. */
+    private fun pinWidget() {
+        val m = android.appwidget.AppWidgetManager.getInstance(this)
+        if (m.isRequestPinAppWidgetSupported) {
+            m.requestPinAppWidget(android.content.ComponentName(this, RingWidget::class.java), null, null)
+        } else {
+            showPage(R.id.navWidgets)
+            Toast.makeText(this, "Touch and hold your home screen, then choose Widgets", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    // ---------------- Settings sections ----------------
+
+    private val sectionKeys = listOf("System", "Battery", "Forecast", "Widgets", "Alerts", "Watch", "About")
+    private fun secView(key: String, suffix: String = ""): View =
+        findViewById(resources.getIdentifier("sec$key$suffix", "id", packageName))
+
+    private val saveBackup = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri == null) return@registerForActivityResult
+        try {
+            contentResolver.openOutputStream(uri)?.use { it.write(Backup.export(this).toByteArray()) }
+            Toast.makeText(this, "Settings saved. Passwords aren't included.", Toast.LENGTH_LONG).show()
+        } catch (e: Exception) { Toast.makeText(this, "Couldn't save: ${e.message}", Toast.LENGTH_LONG).show() }
+    }
+    private val loadBackup = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        try {
+            val text = contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } ?: return@registerForActivityResult
+            val n = Backup.restore(this, text)
+            Toast.makeText(this, "Restored $n settings", Toast.LENGTH_LONG).show()
+            renderSettings(); renderHome(); arrangeHome()
+            Scheduler.schedulePeriodic(this); Widgets.updateAll(this)
+        } catch (e: Exception) { Toast.makeText(this, "Couldn't restore: ${e.message}", Toast.LENGTH_LONG).show() }
+    }
+
+    /** Each section opens and closes when its row is tapped; the row shows a one-line summary. */
+    private fun setUpSections() {
+        for (key in sectionKeys) {
+            val head = secView(key); val body = secView(key, "Body"); val chev = secView(key, "Chev")
+            head.setOnClickListener {
+                val open = body.visibility != View.VISIBLE
+                body.visibility = if (open) View.VISIBLE else View.GONE
+                chev.animate().rotation(if (open) 180f else 0f).setDuration(150).start()
+                androidx.core.view.ViewCompat.setStateDescription(head, if (open) "expanded" else "collapsed")
+                if (open && key == "Watch") findWatch()
+            }
+            androidx.core.view.ViewCompat.setStateDescription(head, "collapsed")
+        }
+        findViewById<View>(R.id.helpBattery).setOnClickListener {
+            MaterialAlertDialogBuilder(this)
+                .setTitle("What should I enter?")
+                .setMessage("Add up the size of all your batteries, as printed on them or in their manual.\n\n" +
+                    "For example, two 5.1 kWh batteries: 2 × 5.1 = 10.2 kWh.\n\n" +
+                    "Enter the full size, not the usable part. If your inverter stops the battery at, say, 25%, set that " +
+                    "under \"Battery stops at\" instead, and the time left counts down to that level.\n\n" +
+                    "Leave it blank to use the size Sunsynk reports, if it reports one.")
+                .setPositiveButton("OK", null).show()
+        }
+        findViewById<View>(R.id.helpReserve).setOnClickListener {
+            MaterialAlertDialogBuilder(this)
+                .setTitle("Battery stops at")
+                .setMessage("Inverters keep some charge back so the battery isn't run flat. It's often called the shutdown, " +
+                    "low battery or \"battery capacity\" setting in the inverter's System Mode, and is usually between 10% and 30%.\n\n" +
+                    "Set the same level here, and \"time left\" counts down to it instead of 0%.")
+                .setPositiveButton("OK", null).show()
+        }
+        findViewById<View>(R.id.setCheckUpdate).setOnClickListener { b ->
+            (b as MaterialButton).text = "Checking…"
+            lifecycleScope.launch {
+                val newer = UpdateCheck.newerBuild(this@MainActivity)
+                b.text = "Check for updates"
+                if (newer == null) Toast.makeText(this@MainActivity, "You have the latest version", Toast.LENGTH_SHORT).show()
+                else {
+                    findViewById<TextView>(R.id.homeUpdateText).text = "Update available: build $newer"
+                    findViewById<View>(R.id.homeUpdateCard).visibility = View.VISIBLE
+                    MaterialAlertDialogBuilder(this@MainActivity).setTitle("Update available")
+                        .setMessage("Build $newer is ready on GitHub.")
+                        .setPositiveButton("Get it") { _, _ -> findViewById<View>(R.id.homeUpdateButton).performClick() }
+                        .setNegativeButton("Later", null).show()
+                }
+            }
+        }
+        findViewById<View>(R.id.setBackupSave).setOnClickListener { saveBackup.launch("solar-widget-settings.json") }
+        findViewById<View>(R.id.setBackupLoad).setOnClickListener { loadBackup.launch(arrayOf("application/json", "text/plain", "*/*")) }
+        findViewById<View>(R.id.setWatchHow).setOnClickListener {
+            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/LloydMiller1469/solar-widget#wear-os-watch")))
+        }
+    }
+
+    /** Opens one section, for shortcuts from the setup checklist. */
+    private fun openSection(key: String) {
+        showPage(R.id.navSettings)
+        val body = secView(key, "Body")
+        if (body.visibility != View.VISIBLE) secView(key).performClick()
+        secView(key).post { (pages.getValue(R.id.navSettings) as? androidx.core.widget.NestedScrollView)?.smoothScrollTo(0, secView(key).top) }
+    }
+
+    private fun findWatch() {
+        val status = findViewById<TextView>(R.id.setWatchStatus)
+        try {
+            com.google.android.gms.wearable.Wearable.getNodeClient(this).connectedNodes
+                .addOnSuccessListener { nodes ->
+                    watchName = nodes.firstOrNull()?.displayName
+                    status.text = watchName?.let { "$it is connected" } ?: "No watch connected"
+                    renderSummaries()
+                }
+                .addOnFailureListener { status.text = "Watches need Google Play services"; watchName = null; renderSummaries() }
+        } catch (e: Exception) { status.text = "Watches need Google Play services" }
+    }
+    private var watchName: String? = null
+
+    private fun renderSummaries() {
+        fun sum(key: String, text: String) { (secView(key, "Sum") as TextView).text = text }
+        val every = when (prefs.intervalMinutes) { 60 -> "every hour"; else -> "every ${prefs.intervalMinutes} min" }
+        sum("System", listOf(prefs.username.ifBlank { "Not signed in" }, "updates $every").joinToString(" · "))
+        val kwh = prefs.batteryKwh
+        sum("Battery", (if (kwh > 0) "%.1f kWh".format(kwh) else "Size not set") + " · stops at ${prefs.batteryReserve}%")
+        sum("Forecast", if (!prefs.fcEnabled) "Off" else when (prefs.fcSource) {
+            FcSource.SOLCAST -> "On · Solcast"
+            else -> "On · Forecast.Solar" + if (prefs.fcKwp > 0) " · %.1f kWp".format(prefs.fcKwp) else ""
+        })
+        val placed = WidgetKind.entries.sumOf { android.appwidget.AppWidgetManager.getInstance(this)
+            .getAppWidgetIds(android.content.ComponentName(this, it.provider)).size }
+        val theme = when (prefs.widgetTheme) { WidgetTheme.DYNAMIC -> "Dynamic"; WidgetTheme.LIGHT -> "Light"; WidgetTheme.DARK -> "Dark"; else -> "Match phone" }
+        sum("Widgets", (if (placed == 0) "None on your home screen" else if (placed == 1) "1 on your home screen" else "$placed on your home screen") + " · $theme")
+        val on = listOfNotNull(
+            "battery low".takeIf { prefs.alertLow }, "grid off".takeIf { prefs.alertGridOff },
+            "grid back".takeIf { prefs.alertGridBack }, "countdown".takeIf { prefs.outageCountdown },
+            "offline".takeIf { prefs.alertOffline }, "summary".takeIf { prefs.alertSummary })
+        sum("Alerts", if (on.isEmpty()) "All off" else "${on.size} on: " + on.joinToString(", "))
+        sum("Watch", watchName?.let { "$it connected" } ?: "Tiles and complications for Wear OS")
+        sum("About", "Version " + packageManager.getPackageInfo(packageName, 0).versionName + " · backup, updates")
     }
 
     // ---------------- Solar forecast settings ----------------

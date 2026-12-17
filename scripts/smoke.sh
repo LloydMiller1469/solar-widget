@@ -18,9 +18,32 @@ crashed() {
 shot() {
   adb exec-out screencap -p > "shot_$1.png"
   echo "SCREENSHOT_${1}_START"
-  base64 -w0 "shot_$1.png"
+  base64 -w 20000 "shot_$1.png"
   echo
   echo "SCREENSHOT_${1}_END"
+}
+
+
+# Taps the first view whose text or description matches; prints nothing if it isn't on screen.
+tapText() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null
+  adb pull /sdcard/ui.xml ui.xml >/dev/null
+  XY=$(python3 - "$1" <<'PY'
+import re, sys
+want = sys.argv[1]
+xml = open("ui.xml", encoding="utf-8").read()
+for m in re.finditer(r'<node [^>]*>', xml):
+    n = m.group(0)
+    if f'text="{want}"' in n or f'content-desc="{want}"' in n:
+        b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
+        if b:
+            x1, y1, x2, y2 = map(int, b.groups())
+            print((x1 + x2) // 2, (y1 + y2) // 2)
+            break
+PY
+)
+  if [ -n "$XY" ]; then adb shell input tap $XY; return 0; fi
+  echo "(couldn't find \"$1\" on screen)"; return 1
 }
 
 # 1. Normal launch (signed out -> sign-in screen)
@@ -150,6 +173,58 @@ crashed "quick settings tile" && FAIL=1
 shot QuickTile
 adb shell cmd statusbar collapse
 adb shell dumpsys notification | grep -A3 "pkg=$PKG" | head -20
+
+# 7. Home: the setup checklist, then Customise Home
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/.MainActivity --ez smokeTest true
+sleep 5
+shot Checklist
+adb shell input swipe $X $Y1 $X $Y2 300; sleep 1
+adb shell input swipe $X $Y1 $X $Y2 300; sleep 1
+adb shell input swipe $X $Y1 $X $Y2 300; sleep 1
+if tapText "Customise Home"; then sleep 2; crashed "customise" && FAIL=1; shot Customise
+  tapText "One row" && sleep 1 && shot CustomiseOneRow
+  adb shell input keyevent KEYCODE_BACK; sleep 1
+  adb shell input swipe $X $Y2 $X $Y1 300; adb shell input swipe $X $Y2 $X $Y1 300; adb shell input swipe $X $Y2 $X $Y1 300; sleep 1
+  shot HomeOneRow
+  tapText "Customise Home" || { adb shell input swipe $X $Y1 $X $Y2 300; adb shell input swipe $X $Y1 $X $Y2 300; adb shell input swipe $X $Y1 $X $Y2 300; sleep 1; tapText "Customise Home"; }
+  sleep 2; tapText "Reset to the usual layout"; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 1
+fi
+
+# 8. Settings sections, the battery section and its help
+tapText "Settings"; sleep 2
+shot SettingsSections
+tapText "Battery" && sleep 2 && shot SettingsBattery
+tapText "What should I enter?" && sleep 2 && { crashed "battery help" && FAIL=1; shot BatteryHelp; adb shell input keyevent KEYCODE_BACK; sleep 1; }
+tapText "About and updates" && sleep 2 && { adb shell input swipe $X $Y1 $X $Y2 300; sleep 1; shot SettingsAbout; }
+crashed "settings sections" && FAIL=1
+
+# 9. A widget's own settings screen
+adb shell am start -W -n $PKG/.WidgetConfigActivity --ez smokeTest true
+sleep 4
+crashed "widget settings" && FAIL=1
+shot WidgetConfig
+adb shell input keyevent KEYCODE_BACK
+
+# 10. Dark mode, then large text
+adb shell cmd uimode night yes; sleep 2
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/.MainActivity --ez smokeTest true
+sleep 5
+crashed "dark mode" && FAIL=1
+shot DarkHome
+tapText "History"; sleep 4; shot DarkHistory
+tapText "Settings"; sleep 2; tapText "Alerts"; sleep 2; shot DarkSettings
+adb shell cmd uimode night no
+adb shell settings put system font_scale 1.4; sleep 2
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/.MainActivity --ez smokeTest true
+sleep 5
+crashed "large text" && FAIL=1
+shot LargeHome
+adb shell input swipe $X $Y1 $X $Y2 400; sleep 1
+shot LargeHomeLower
+adb shell settings put system font_scale 1.0
 
 echo "---- preview warnings ----"
 adb logcat -d -s WidgetPreview:W | head -60

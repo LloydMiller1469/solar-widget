@@ -61,4 +61,5 @@ dependencies {
     // Sends readings to the Solar Widget watch app (Wear OS)
     implementation("com.google.android.gms:play-services-wearable:18.2.0")
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
+    implementation("androidx.recyclerview:recyclerview:1.3.2")
 }

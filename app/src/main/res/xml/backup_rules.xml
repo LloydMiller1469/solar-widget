@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older: back up only the settings copy (no passwords, keys or readings) -->
+<full-backup-content>
+    <include domain="sharedpref" path="settings_backup.xml" />
+</full-backup-content>

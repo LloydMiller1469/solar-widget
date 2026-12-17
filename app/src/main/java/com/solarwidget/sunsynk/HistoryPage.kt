@@ -58,15 +58,6 @@ class HistoryPage(private val activity: AppCompatActivity, root: View) {
         compare.isChecked = prefs.compareYesterday
         compare.setOnCheckedChangeListener { _, on -> prefs.compareYesterday = on; load() }
 
-        // Swipe left or right anywhere outside the chart for the next or previous day (or month, year).
-        val swipe = android.view.GestureDetector(activity, object : android.view.GestureDetector.SimpleOnGestureListener() {
-            override fun onFling(e1: android.view.MotionEvent?, e2: android.view.MotionEvent, vx: Float, vy: Float): Boolean {
-                if (date.period == Period.TOTAL || kotlin.math.abs(vx) < 700 || kotlin.math.abs(vx) < 2 * kotlin.math.abs(vy)) return false
-                if (vx < 0) { if (date.hasNext()) { date = date.next(); load() } } else { date = date.previous(); load() }
-                return true
-            }
-        })
-        root.setOnTouchListener { _, ev -> swipe.onTouchEvent(ev); false }
 
         periodGroup.addOnButtonCheckedListener { _, id, checked ->
             if (!checked) return@addOnButtonCheckedListener
@@ -80,8 +71,28 @@ class HistoryPage(private val activity: AppCompatActivity, root: View) {
         }
     }
 
+    // Swipe left or right anywhere except on a chart (where a finger reads values) for the next or previous day.
+    private val swipe = android.view.GestureDetector(activity, object : android.view.GestureDetector.SimpleOnGestureListener() {
+        override fun onFling(e1: android.view.MotionEvent?, e2: android.view.MotionEvent, vx: Float, vy: Float): Boolean {
+            if (e1 == null || date.period == Period.TOTAL) return false
+            if (kotlin.math.abs(vx) < 600 || kotlin.math.abs(e2.x - e1.x) < 2 * kotlin.math.abs(e2.y - e1.y)) return false
+            if (listOf(line, bar, soc, legend.parent as View).any { it.isShown && inside(it, e1) }) return false
+            if (vx < 0) { if (date.hasNext()) { date = date.next(); load() } } else { date = date.previous(); load() }
+            return true
+        }
+    })
+    private fun inside(v: View, e: android.view.MotionEvent): Boolean {
+        val r = android.graphics.Rect(); v.getGlobalVisibleRect(r)
+        return r.contains(e.rawX.toInt(), e.rawY.toInt())
+    }
+    /** Every touch on the History tab passes through here (from the activity). */
+    fun onTouch(ev: android.view.MotionEvent) { swipe.onTouchEvent(ev) }
+
     /** Called when the tab is shown. */
-    fun onShow() { if (!loadedOnce) load() }
+    fun onShow() {
+        if (compare.isChecked != prefs.compareYesterday) compare.isChecked = prefs.compareYesterday  // reloads
+        if (!loadedOnce) load()
+    }
 
     fun reset() { loadedOnce = false; data = emptyList(); date = HistoryDate(Period.DAY, LocalDate.now()) }
 
@@ -211,8 +222,10 @@ class HistoryPage(private val activity: AppCompatActivity, root: View) {
                 textSize = 12f
                 chipMinHeight = 28 * dp
                 chipStartPadding = 6 * dp
-                textStartPadding = 4 * dp
-                textEndPadding = 8 * dp
+                textStartPadding = 3 * dp
+                textEndPadding = 5 * dp
+                chipEndPadding = 4 * dp
+                iconStartPadding = 0f; iconEndPadding = 0f
                 chipIconSize = 8 * dp
                 isCheckable = true
                 isChecked = s.label !in hidden

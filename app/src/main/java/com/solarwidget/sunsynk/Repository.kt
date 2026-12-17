@@ -27,6 +27,15 @@ class Repository(context: Context) {
             prefs.batteryAutoAt = System.currentTimeMillis()
         }
 
+        // Widgets set to show another system on the account get its readings too (best effort).
+        for ((id, name) in WidgetConfigs.otherPlants(ctx, plant.id)) {
+            runCatching {
+                var p = Plant(id, name)
+                api.deviceId(token, p)?.let { p = p.copy(sn = it) }
+                WidgetConfigs.saveSnapshot(ctx, id, api.snapshot(token, p))
+            }
+        }
+
         // Keep the solar forecast fresh (it only fetches when the cached one is old).
         runCatching { kotlinx.coroutines.runBlocking { Forecasts.refresh(ctx) } }
 

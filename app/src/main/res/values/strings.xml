@@ -20,4 +20,6 @@
     <string name="sc_battery_long">Battery details</string>
     <string name="sc_forecast_short">Forecast</string>
     <string name="sc_forecast_long">Solar forecast</string>
+    <string name="widget_adaptive">Solar – resizable</string>
+    <string name="desc_adaptive">Changes as you resize it: strip, big battery, ring, energy flow</string>
 </resources>
