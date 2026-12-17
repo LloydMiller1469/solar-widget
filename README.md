@@ -74,7 +74,7 @@ The app tells you on its Home screen when a newer version is available.
   while discharging. With the solar forecast on, the charging estimate follows the forecast and your usual
   home use for the rest of the day, and tells you if the battery won't be full today
   ("Not full today: about 84% by 17:00").
-- **History:** 5-minute charts of any day's solar, home, battery and grid power, plus battery level through the day. Monthly, yearly and all-time energy totals are shown as bar charts. Touch any chart to see exact values, and tap Solar, Home, Battery or Grid to show or hide that line (the app remembers your choice).
+- **History:** 5-minute charts of any day's solar, home, battery and grid power, plus battery level through the day. Monthly, yearly and all-time energy totals are shown as bar charts. Touch any chart to see exact values, and tap Solar, Home, Battery or Grid to show or hide that line (the app remembers your choice). Today's battery chart continues as a dashed line showing where the battery is heading: down to your "Battery stops at" level at current use, or up to full while charging.
 - **Details:** tap solar, battery, grid or home in the Live diagram for a panel with more:
   - Solar: each panel string's voltage, current and power, what it made today and in total, and today's peak
   - Battery: time estimate (and whether it uses the forecast), voltage, current, temperature, size, and energy charged and discharged today
