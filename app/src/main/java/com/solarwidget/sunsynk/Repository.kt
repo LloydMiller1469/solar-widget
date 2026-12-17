@@ -39,8 +39,31 @@ class Repository(context: Context) {
         snap
     }
 
-    suspend fun history(date: HistoryDate): List<HistSeries> = withSession { api, token ->
-        api.history(token, plant(api, token).id, date.period, date.apiDate())
+    suspend fun history(date: HistoryDate): List<HistSeries> {
+        if (example && date.period == Period.DAY) return exampleDay(date.day)
+        return withSession { api, token -> api.history(token, plant(api, token).id, date.period, date.apiDate()) }
+    }
+
+    companion object {
+        /** Release check only (emulator, no account): History draws made-up days instead of asking the server. */
+        @Volatile var example = false
+
+        private fun exampleDay(day: java.time.LocalDate): List<HistSeries> {
+            val today = day == java.time.LocalDate.now()
+            val n = if (today) 160 else 288
+            val keys = List(n) { "%s %02d:%02d:00".format(day, it * 5 / 60, it * 5 % 60) }
+            val cloud = if (day.dayOfMonth % 2 == 0) 0.82f else 1f
+            fun f(g: (Float) -> Float) = FloatArray(n) { g(it * 5 / 60f) }
+            val solar = f { h -> if (h in 6f..19f) 4300f * cloud * kotlin.math.sin((h - 6f) / 13f * Math.PI.toFloat()) else 0f }
+            val home = f { h -> 400f + if ((h * 12).toInt() % 37 == 0) 1600f else if (h in 17.5f..20f) 900f else 0f }
+            val soc = f { h -> when { h < 6.5f -> 60f - h * 4; h < 14f -> (34f + (h - 6.5f) * 9f).coerceAtMost(100f); else -> 100f - (h - 14f) * 3f } }
+            return listOf(
+                HistSeries("PV", "W", Role.SOLAR, keys, solar),
+                HistSeries("Load", "W", Role.HOME, keys, home),
+                HistSeries("Grid", "W", Role.GRID, keys, FloatArray(n)),
+                HistSeries("Battery", "W", Role.BATTERY, keys, FloatArray(n) { solar[it] - home[it] }),
+                HistSeries("SOC", "%", Role.SOC, keys, soc))
+        }
     }
 
     suspend fun plants(): List<Plant> = withSession { api, token -> api.plants(token) }

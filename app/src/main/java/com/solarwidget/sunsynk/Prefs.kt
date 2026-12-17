@@ -151,6 +151,15 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("fcHintDismissed", false)
         set(v) = sp.edit { putBoolean("fcHintDismissed", v) }
 
+    /** History: draw yesterday's solar for comparison. */
+    var compareYesterday: Boolean
+        get() = sp.getBoolean("compareYesterday", false)
+        set(v) = sp.edit { putBoolean("compareYesterday", v) }
+    /** A countdown notification while the grid is off. */
+    var outageCountdown: Boolean
+        get() = sp.getBoolean("outageCountdown", true)
+        set(v) = sp.edit { putBoolean("outageCountdown", v) }
+
     /** Smoothed home use and the highest recent charge rate, for the forecast-based estimate. */
     var avgHomeKw: Float
         get() = sp.getFloat("avgHomeKw", 0f)

@@ -71,6 +71,20 @@ object Insights {
         }
     }
 
+    /** Home battery card: short, with the reason after a dot. "Full by 15:35 · with forecast", "8 h left · down to 25%". */
+    fun cardEstimate(s: Snapshot, batteryKwh: Float, plan: ChargePlan? = null, reserve: Int = 0): String? {
+        if (s.soc.isNaN() || abs(s.battW) < 50) return null
+        if (batteryKwh <= 0f) return "Add battery size in Settings"
+        if (s.discharging && s.soc - reserve <= 0) return "At its lowest level ($reserve%)"
+        val short = shortEstimate(s, batteryKwh, plan, reserve) ?: return null
+        return when {
+            plan != null -> "$short · with forecast"
+            s.discharging && reserve > 0 -> "$short · down to $reserve%"
+            s.discharging -> "$short at this rate"
+            else -> short
+        }
+    }
+
     fun duration(hours: Double): String {
         val mins = (hours * 60).roundToInt().coerceAtLeast(1)
         return when {

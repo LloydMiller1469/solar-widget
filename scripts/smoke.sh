@@ -115,6 +115,42 @@ if [ -n "$XY" ]; then
   for i in 1 2; do adb shell input swipe $X $Y1 $X $Y2 500; sleep 2; shot "WidgetsLower$i"; done
   crashed "Widgets scroll" && FAIL=1
 fi
+# 4. History: swipe to the day before (compare with yesterday is on in test mode)
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/.MainActivity --ez smokeTest true --es open history
+sleep 5
+crashed "history shortcut" && FAIL=1
+shot HistoryOpen
+adb shell input swipe $((W / 5)) $((H * 2 / 10)) $((W * 4 / 5)) $((H * 2 / 10)) 150
+sleep 3
+crashed "history swipe" && FAIL=1
+shot HistorySwiped
+
+# 5. App shortcut to the forecast panel
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/.MainActivity --ez smokeTest true --es open forecast
+sleep 5
+crashed "forecast shortcut" && FAIL=1
+shot ShortcutForecast
+
+# 6. A grid outage: the countdown notification, then the Quick Settings tile
+adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/.MainActivity --ez smokeTest true --ez smokeOutage true
+sleep 5
+crashed "outage" && FAIL=1
+shot OutageHome
+adb shell cmd statusbar expand-notifications; sleep 3
+shot OutageNotification
+adb shell cmd statusbar collapse; sleep 1
+adb shell cmd statusbar add-tile $PKG/.SolarTile || true
+sleep 1
+adb shell cmd statusbar expand-settings; sleep 3
+crashed "quick settings tile" && FAIL=1
+shot QuickTile
+adb shell cmd statusbar collapse
+adb shell dumpsys notification | grep -A3 "pkg=$PKG" | head -20
+
 echo "---- preview warnings ----"
 adb logcat -d -s WidgetPreview:W | head -60
 exit $FAIL

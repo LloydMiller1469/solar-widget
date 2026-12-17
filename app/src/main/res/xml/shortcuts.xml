@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the app icon -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="refresh"
+        android:enabled="true"
+        android:icon="@drawable/sc_refresh"
+        android:shortcutShortLabel="@string/sc_refresh_short"
+        android:shortcutLongLabel="@string/sc_refresh_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.solarwidget.sunsynk"
+            android:targetClass="com.solarwidget.sunsynk.MainActivity">
+            <extra android:name="open" android:value="refresh" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="history"
+        android:enabled="true"
+        android:icon="@drawable/sc_history"
+        android:shortcutShortLabel="@string/sc_history_short"
+        android:shortcutLongLabel="@string/sc_history_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.solarwidget.sunsynk"
+            android:targetClass="com.solarwidget.sunsynk.MainActivity">
+            <extra android:name="open" android:value="history" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="battery"
+        android:enabled="true"
+        android:icon="@drawable/sc_battery"
+        android:shortcutShortLabel="@string/sc_battery_short"
+        android:shortcutLongLabel="@string/sc_battery_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.solarwidget.sunsynk"
+            android:targetClass="com.solarwidget.sunsynk.MainActivity">
+            <extra android:name="open" android:value="battery" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="forecast"
+        android:enabled="true"
+        android:icon="@drawable/sc_forecast"
+        android:shortcutShortLabel="@string/sc_forecast_short"
+        android:shortcutLongLabel="@string/sc_forecast_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.solarwidget.sunsynk"
+            android:targetClass="com.solarwidget.sunsynk.MainActivity">
+            <extra android:name="open" android:value="forecast" />
+        </intent>
+    </shortcut>
+</shortcuts>

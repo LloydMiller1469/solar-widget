@@ -12,4 +12,12 @@
     <string name="desc_big">Big battery percentage with solar and home</string>
     <string name="desc_strip">Battery and solar in one slim line</string>
     <string name="desc_dot">Just the battery percentage</string>
+    <string name="sc_refresh_short">Refresh</string>
+    <string name="sc_refresh_long">Refresh now</string>
+    <string name="sc_history_short">History</string>
+    <string name="sc_history_long">History</string>
+    <string name="sc_battery_short">Battery</string>
+    <string name="sc_battery_long">Battery details</string>
+    <string name="sc_forecast_short">Forecast</string>
+    <string name="sc_forecast_long">Solar forecast</string>
 </resources>

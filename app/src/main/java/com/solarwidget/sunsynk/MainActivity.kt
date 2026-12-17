@@ -9,6 +9,7 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.slider.Slider
 import com.google.android.material.textfield.TextInputLayout
 import android.content.ComponentName
+import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -72,6 +73,26 @@ class MainActivity : AppCompatActivity() {
         if (smokeTest && !prefs.isSignedIn) seedExampleReadings()
         if (prefs.isSignedIn || smokeTest) showPage(R.id.navHome) else showSignIn()
         checkForUpdate()
+        handleOpen(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleOpen(intent)
+    }
+
+    /** App shortcuts, the outage notification and the Quick Settings tile open the app here. */
+    private fun handleOpen(intent: Intent?) {
+        val what = intent?.getStringExtra("open") ?: return
+        intent.removeExtra("open")
+        if (!prefs.isSignedIn && !intent.getBooleanExtra("smokeTest", false)) return
+        when (what) {
+            "refresh" -> { showPage(R.id.navHome); refreshHome() }
+            "history" -> showPage(R.id.navHistory)
+            "battery" -> { showPage(R.id.navHome); nav.post { openDetail(Part.BATTERY) } }
+            "forecast" -> { showPage(R.id.navHome); nav.post { openForecast() } }
+        }
     }
 
     override fun onResume() {
@@ -89,7 +110,21 @@ class MainActivity : AppCompatActivity() {
         prefs.snapshot = Snapshot("Example home", 82.0, 3900.0, 390.0, 0.0, 2400.0,
             charging = true, discharging = false, importing = false, exporting = false, pvTodayKwh = 19.3, fetchedAt = now)
         prefs.lastReadingAt = now
+        Repository.example = true
+        prefs.compareYesterday = true
         prefs.batteryKwhManual = 25.6f
+        if (intent.getBooleanExtra("smokeOutage", false)) {
+            // A grid outage in the evening: on battery, counting down to the 25% cut-off.
+            prefs.snapshot = Snapshot("Example home", 62.0, 0.0, 1300.0, 0.0, -1300.0,
+                charging = false, discharging = true, importing = false, exporting = false, pvTodayKwh = 19.3, fetchedAt = now)
+            prefs.gridUp = false
+            prefs.gridOffSince = now - 95 * 60_000L
+            prefs.batteryReserve = 25
+            prefs.outageCountdown = true
+            renderHome()
+            Outage.update(this)
+            return
+        }
         prefs.avgHomeKw = 0.6f; prefs.maxChargeKw = 5f
         prefs.todayStats = org.json.JSONObject().apply {
             put("date", LocalDate.now().toString()); put("solar", 19.3); put("home", 7.8); put("sun", 94)
@@ -247,7 +282,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.homeSoc).text = snap.socText
         findViewById<CircularProgressIndicator>(R.id.homeRing)
             .setProgressCompat(if (snap.soc.isNaN()) 0 else snap.soc.roundToInt(), true)
-        val est = Insights.estimate(snap, prefs.batteryKwh, ChargeForecast.plan(prefs, snap), prefs.batteryReserve) ?: snap.batteryStatus
+        val est = Insights.cardEstimate(snap, prefs.batteryKwh, ChargeForecast.plan(prefs, snap), prefs.batteryReserve) ?: snap.batteryStatus
         findViewById<TextView>(R.id.homeEstimate).text = est
         findViewById<View>(R.id.homeEstimateRow).visibility = View.VISIBLE
     }
@@ -984,6 +1019,7 @@ class MainActivity : AppCompatActivity() {
             Triple(R.id.aLow, { prefs.alertLow }, { v: Boolean -> prefs.alertLow = v }),
             Triple(R.id.aGridOff, { prefs.alertGridOff }, { v: Boolean -> prefs.alertGridOff = v }),
             Triple(R.id.aGridBack, { prefs.alertGridBack }, { v: Boolean -> prefs.alertGridBack = v }),
+            Triple(R.id.aOutage, { prefs.outageCountdown }, { v: Boolean -> prefs.outageCountdown = v; Outage.update(this) }),
             Triple(R.id.aOffline, { prefs.alertOffline }, { v: Boolean -> prefs.alertOffline = v }),
             Triple(R.id.aSummary, { prefs.alertSummary }, { v: Boolean -> prefs.alertSummary = v })
         )

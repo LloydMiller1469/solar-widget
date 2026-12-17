@@ -35,6 +35,11 @@ class HistoryPage(private val activity: AppCompatActivity, root: View) {
     private val socEst: TextView = root.findViewById(R.id.histSocEst)
     private val totals: LinearLayout = root.findViewById(R.id.histTotals)
     private val error: TextView = root.findViewById(R.id.histError)
+    private val compare: com.google.android.material.materialswitch.MaterialSwitch = root.findViewById(R.id.histCompare)
+    private val compareNote: TextView = root.findViewById(R.id.histCompareNote)
+    private val swipeHint: TextView = root.findViewById(R.id.histSwipeHint)
+    /** The day before, for the "vs yesterday" comparison. */
+    private var prevData: List<HistSeries> = emptyList()
 
     private var date = HistoryDate(Period.DAY, LocalDate.now())
     private var data: List<HistSeries> = emptyList()
@@ -50,6 +55,19 @@ class HistoryPage(private val activity: AppCompatActivity, root: View) {
         soc.percent = true
         prev.setOnClickListener { date = date.previous(); load() }
         next.setOnClickListener { if (date.hasNext()) { date = date.next(); load() } }
+        compare.isChecked = prefs.compareYesterday
+        compare.setOnCheckedChangeListener { _, on -> prefs.compareYesterday = on; load() }
+
+        // Swipe left or right anywhere outside the chart for the next or previous day (or month, year).
+        val swipe = android.view.GestureDetector(activity, object : android.view.GestureDetector.SimpleOnGestureListener() {
+            override fun onFling(e1: android.view.MotionEvent?, e2: android.view.MotionEvent, vx: Float, vy: Float): Boolean {
+                if (date.period == Period.TOTAL || kotlin.math.abs(vx) < 700 || kotlin.math.abs(vx) < 2 * kotlin.math.abs(vy)) return false
+                if (vx < 0) { if (date.hasNext()) { date = date.next(); load() } } else { date = date.previous(); load() }
+                return true
+            }
+        })
+        root.setOnTouchListener { _, ev -> swipe.onTouchEvent(ev); false }
+
         periodGroup.addOnButtonCheckedListener { _, id, checked ->
             if (!checked) return@addOnButtonCheckedListener
             val p = when (id) {
@@ -76,6 +94,8 @@ class HistoryPage(private val activity: AppCompatActivity, root: View) {
         job = activity.lifecycleScope.launch {
             try {
                 data = Energy.sorted(repo.history(date))
+                prevData = if (date.period == Period.DAY && prefs.compareYesterday)
+                    runCatching { Energy.sorted(repo.history(date.previous())) }.getOrDefault(emptyList()) else emptyList()
                 render()
             } catch (e: Exception) {
                 data = emptyList()
@@ -95,6 +115,13 @@ class HistoryPage(private val activity: AppCompatActivity, root: View) {
         next.visibility = if (nav) View.VISIBLE else View.INVISIBLE
         next.isEnabled = date.hasNext()
         next.alpha = if (date.hasNext()) 1f else 0.35f
+        compare.visibility = if (date.period == Period.DAY) View.VISIBLE else View.GONE
+        swipeHint.visibility = if (nav) View.VISIBLE else View.GONE
+        swipeHint.text = when (date.period) {
+            Period.MONTH -> "Swipe left or right for other months"
+            Period.YEAR -> "Swipe left or right for other years"
+            else -> "Swipe left or right for other days"
+        }
     }
 
     private fun render() {
@@ -113,10 +140,7 @@ class HistoryPage(private val activity: AppCompatActivity, root: View) {
         line.showNow = today
         line.emptyText = if (today) "No readings yet today" else "No readings for this day"
         val pts = main.associateWith { Energy.dayPoints(it) }
-        line.setLines(main.filter { it.label !in hidden }.map {
-            val (xs, ys) = pts.getValue(it)
-            LineChartView.Line(Energy.title(it), activity.getColor(it.role.colorRes), xs, ys, it.role == Role.SOLAR)
-        })
+        line.setLines(dayLines(main))
 
         val socSeries = data.firstOrNull { it.role == Role.SOC }
         if (socSeries == null) {
@@ -136,15 +160,26 @@ class HistoryPage(private val activity: AppCompatActivity, root: View) {
             socEst.visibility = if (est != null) View.VISIBLE else View.GONE
         }
 
+        // Yesterday's totals, for "▲ 16% on yesterday" under today's.
+        fun prevKwh(role: Role) = prevData.firstOrNull { it.role == role }?.let { val (x, y) = Energy.dayPoints(it); Energy.kwh(x, y) }
+        fun change(now: Float, before: Float?): String? {
+            if (before == null || before < 0.1f) return null
+            val pct = ((now / before - 1) * 100).toInt()
+            return when { pct > 0 -> "▲ $pct% on yesterday"; pct < 0 -> "▼ ${-pct}% on yesterday"; else -> "Same as yesterday" }
+        }
         main.firstOrNull { it.role == Role.SOLAR }?.let {
             val (xs, ys) = pts.getValue(it)
-            stat("Solar", "%.1f kWh".format(Energy.kwh(xs, ys)))
+            val k = Energy.kwh(xs, ys)
+            stat("Solar", "%.1f kWh".format(k), change(k, prevKwh(Role.SOLAR)))
             stat("Peak solar", "%.1f kW".format(ys.maxOrNull() ?: 0f))
         }
         main.firstOrNull { it.role == Role.HOME }?.let {
             val (xs, ys) = pts.getValue(it)
-            stat("Home", "%.1f kWh".format(Energy.kwh(xs, ys)))
+            val k = Energy.kwh(xs, ys)
+            stat("Home", "%.1f kWh".format(k), change(k, prevKwh(Role.HOME)))
         }
+        compareNote.visibility = if (prevData.isNotEmpty()) View.VISIBLE else View.GONE
+        compareNote.text = "┄ Dashed: yesterday's solar"
     }
 
     private fun renderBars(main: List<HistSeries>) {
@@ -173,6 +208,12 @@ class HistoryPage(private val activity: AppCompatActivity, root: View) {
             val color = activity.getColor(s.role.colorRes)
             val chip = Chip(activity).apply {
                 text = Energy.title(s)
+                textSize = 12f
+                chipMinHeight = 28 * dp
+                chipStartPadding = 6 * dp
+                textStartPadding = 4 * dp
+                textEndPadding = 8 * dp
+                chipIconSize = 8 * dp
                 isCheckable = true
                 isChecked = s.label !in hidden
                 isChipIconVisible = true
@@ -191,8 +232,8 @@ class HistoryPage(private val activity: AppCompatActivity, root: View) {
                 fun style(on: Boolean) {
                     chipIcon = GradientDrawable().apply {
                         shape = GradientDrawable.OVAL
-                        if (on) setColor(color) else { setColor(android.graphics.Color.TRANSPARENT); setStroke((2 * dp).toInt(), color) }
-                        setSize((12 * dp).toInt(), (12 * dp).toInt())
+                        if (on) setColor(color) else { setColor(android.graphics.Color.TRANSPARENT); setStroke((1.5f * dp).toInt(), color) }
+                        setSize((8 * dp).toInt(), (8 * dp).toInt())
                     }
                     chipStrokeWidth = if (on) 0f else dp
                     setTextColor(MaterialColors.getColor(this, if (on) com.google.android.material.R.attr.colorOnSurface
@@ -218,10 +259,7 @@ class HistoryPage(private val activity: AppCompatActivity, root: View) {
         val main = data.filter { it.role != Role.SOC }
         val keepTotals = totals.childCount
         if (date.period == Period.DAY) {
-            line.setLines(main.filter { it.label !in hidden }.map {
-                val (xs, ys) = Energy.dayPoints(it)
-                LineChartView.Line(Energy.title(it), activity.getColor(it.role.colorRes), xs, ys, it.role == Role.SOLAR)
-            })
+            line.setLines(dayLines(main))
         } else {
             val saved = (0 until keepTotals).map { totals.getChildAt(it) }
             renderBars(main)
@@ -229,10 +267,25 @@ class HistoryPage(private val activity: AppCompatActivity, root: View) {
         }
     }
 
-    private fun stat(label: String, value: String) {
+    /** The day's lines that aren't hidden, plus yesterday's solar (dashed, fainter) when comparing. */
+    private fun dayLines(main: List<HistSeries>): List<LineChartView.Line> {
+        val lines = main.filter { it.label !in hidden }.map {
+            val (xs, ys) = Energy.dayPoints(it)
+            LineChartView.Line(Energy.title(it), activity.getColor(it.role.colorRes), xs, ys, it.role == Role.SOLAR)
+        }.toMutableList()
+        prevData.firstOrNull { it.role == Role.SOLAR }?.takeIf { it.label !in hidden }?.let {
+            val (xs, ys) = Energy.dayPoints(it)
+            val c = activity.getColor(R.color.chart_solar)
+            lines.add(LineChartView.Line("Yesterday", (c and 0x00FFFFFF) or (0x99 shl 24), xs, ys, false, dashed = true))
+        }
+        return lines
+    }
+
+    private fun stat(label: String, value: String, sub: String? = null) {
         val v = LayoutInflater.from(activity).inflate(R.layout.item_stat, totals, false)
         v.findViewById<TextView>(R.id.statLabel).text = label
         v.findViewById<TextView>(R.id.statValue).text = value
+        if (sub != null) v.findViewById<TextView>(R.id.statSub).apply { text = sub; visibility = View.VISIBLE }
         val lp = v.layoutParams as LinearLayout.LayoutParams
         if (totals.childCount > 0) lp.marginStart = (8 * activity.resources.displayMetrics.density).toInt()
         totals.addView(v, lp)

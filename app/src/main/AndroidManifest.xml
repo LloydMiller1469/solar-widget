@@ -24,6 +24,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
             <!-- "Open on phone" from the watch -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -32,6 +33,28 @@
                 <data android:scheme="solarwidget" android:host="open" />
             </intent-filter>
         </activity>
+
+        <!-- Quick Settings tile: battery level and status; tap to refresh -->
+        <service
+            android:name=".SolarTile"
+            android:exported="true"
+            android:icon="@drawable/ic_sun"
+            android:label="Solar"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="false" />
+        </service>
+        <!-- Long-press the tile to open the app -->
+        <activity-alias
+            android:name=".TilePreferences"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- The watch app asks for fresh readings through this -->
         <service

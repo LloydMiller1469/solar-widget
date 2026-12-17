@@ -79,6 +79,8 @@ object Widgets {
 
     fun updateAll(context: Context) {
         WearSync.push(context)   // keep a paired watch in step with the widgets
+        Outage.update(context)   // the countdown while the grid is off
+        SolarTile.refresh(context)
         val m = AppWidgetManager.getInstance(context)
         for (kind in WidgetKind.entries) {
             val ids = m.getAppWidgetIds(ComponentName(context, kind.provider))
