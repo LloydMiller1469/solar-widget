@@ -3,7 +3,7 @@
 Your Sunsynk or Deye solar system on your Android home screen. Sign in with your Sunsynk Connect,
 Sunsynk Saver or Deye Cloud account, and Solar Widget shows what your system is doing at a glance,
 without opening the official app: battery, solar, home and grid power, time estimates, history charts,
-an optional solar forecast and alerts.
+an optional solar forecast, alerts and a Wear OS watch app.
 
 > **Unofficial.** This app is not made by, endorsed by or affiliated with Sunsynk or Deye.
 > It reads the same cloud data as the Sunsynk Connect, Sunsynk Saver and Deye Cloud apps,
@@ -107,6 +107,45 @@ Alerts are checked each time the widgets update, so one can arrive up to one upd
 
 Screens and widgets above use example readings.
 
+## Wear OS watch app (optional)
+
+![Battery and forecast tiles, and complications on a watch face](docs/watch.png)
+
+For Wear OS 3 and newer watches, such as Galaxy Watch 4 or later and Pixel Watch.
+Garmin, Huawei and other watches that don't run Wear OS can't use it.
+
+- **Battery tile:** battery level with a ring around the edge, the time estimate, and solar, home and grid power.
+  When the grid is off it shows since when and how long the battery should last.
+- **Solar forecast tile:** tomorrow's expected solar compared with today (needs the solar forecast turned on in the phone app).
+- **Complications** for watch faces that support them: battery level, solar power now, and the battery time estimate.
+- **Watch screen** with the same readings, plus **Refresh** and **Open on phone** buttons.
+
+The watch gets its readings from Solar Widget on your phone, so there's nothing to sign in to on the watch.
+It updates whenever the phone refreshes, and looking at a tile asks the phone for a fresh reading.
+
+### Installing it on your watch
+
+Because Solar Widget isn't in the Play Store, the watch app has to be installed from your phone over Wi-Fi.
+This takes about 5 minutes, once.
+
+1. **Update the phone app** to the latest version (build 34 or newer) and make sure you're signed in.
+2. **Turn on developer options on the watch:** Settings → System (or About watch) → About → Versions or
+   Software information, then tap **Build number** (Samsung: **Software version**) 7 times.
+3. **Turn on Wi-Fi debugging on the watch:** Settings → Developer options → turn on **ADB debugging**,
+   then **Wireless debugging** (or **Debug over Wi-Fi**). The watch and phone must be on the same Wi-Fi network.
+4. **Download [SolarWidget-Wear.apk](https://github.com/LloydMiller1469/solar-widget/releases/latest/download/SolarWidget-Wear.apk)** on your phone.
+5. **Install it from your phone** with an app that installs APKs on a watch, for example **Wear Installer 2**
+   or **Bugjaeger** from the Play Store. In the watch's Wireless debugging screen tap **Pair new device**,
+   enter the pairing code and port in the installer app, then choose SolarWidget-Wear.apk and install.
+   With a computer instead: `adb pair <ip>:<pairing port>`, `adb connect <ip>:<port>`, `adb install SolarWidget-Wear.apk`.
+6. **Turn Wireless debugging off again** on the watch (it uses battery).
+7. **Add the tiles:** on the watch, swipe left from the watch face, long-press a tile, tap **+**,
+   and choose **Solar battery** or **Solar forecast**. For complications, long-press the watch face →
+   **Customise** → pick a complication spot → **Solar Widget**.
+
+Updates to the watch app are installed the same way. The phone and watch apps work best when they're
+the same build.
+
 ## Privacy
 
 - Your password (and Deye App Secret or Solcast key) is stored on your phone, encrypted with a key held in Android's Keystore.
@@ -115,11 +154,15 @@ Screens and widgets above use example readings.
   details to Forecast.Solar or Solcast. Nothing from your Sunsynk or Deye account is shared with them.
   There are no ads, analytics or other servers.
 - Location permission is only asked for if you tap "Use my location" when setting up the forecast.
+- The watch app gets its readings from your phone over Wear OS's own phone-watch connection. It doesn't
+  connect to Sunsynk, Deye or anything else itself.
 
 ## Building it yourself
 
-The GitHub Actions workflow builds the APK, opens it on an Android emulator to check it
-doesn't crash, and publishes it as the latest release.
+The GitHub Actions workflow builds the phone APK and the watch APK (the `wear` module), opens them on
+Android and Wear OS emulators to check they don't crash, and publishes both as the latest release.
+The phone and watch apps share the application ID and signing key; Wear OS only lets them talk to
+each other when both match.
 
 Release builds are signed with a key that's stored encrypted in `app/release.jks.enc`.
 The workflow unlocks it with the `SIGNING_PASSPHRASE` repository secret. Forks don't have
