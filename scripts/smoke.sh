@@ -169,7 +169,9 @@ adb shell cmd statusbar collapse; sleep 1
 # Put the tile first so it's on the first page
 adb shell settings put secure sysui_qs_tiles "custom($PKG/.SolarTile),internet,bt,flashlight" || true
 sleep 2
-adb shell cmd statusbar expand-settings; sleep 3
+adb shell cmd statusbar expand-settings; sleep 2
+adb shell input swipe $((W / 5)) $((H / 3)) $((W * 4 / 5)) $((H / 3)) 200; sleep 1
+adb shell input swipe $((W / 5)) $((H / 3)) $((W * 4 / 5)) $((H / 3)) 200; sleep 2
 crashed "quick settings tile" && FAIL=1
 shot QuickTile
 adb shell cmd statusbar collapse
@@ -184,12 +186,14 @@ for i in 1 2 3 4 5 6 7; do adb shell input swipe $X $Y1 $X $Y2 200; done; sleep 
 if tapText "Customise Home"; then sleep 2; crashed "customise" && FAIL=1; shot Customise
   tapText "One row" && sleep 1 && shot CustomiseOneRow
   adb shell input keyevent KEYCODE_BACK; sleep 1
-  for i in 1 2 3 4 5 6 7; do adb shell input swipe $X $Y2 $X $Y1 200; done; sleep 1
-  adb shell input swipe $X $Y1 $X $((H / 2)) 300; sleep 1
+  # Reopen the app: Home now has the one-row Live diagram (left on for the dark mode shots too)
+  adb shell am force-stop $PKG
+  adb shell am start -W -n $PKG/.MainActivity --ez smokeTest true
+  sleep 4
+  adb shell input swipe $X $Y1 $X $Y2 400; sleep 1
+  adb shell input swipe $X $Y1 $X $((H / 2)) 400; sleep 1
+  crashed "one-row live" && FAIL=1
   shot HomeOneRow
-  for i in 1 2 3 4 5 6 7; do adb shell input swipe $X $Y1 $X $Y2 200; done; sleep 1
-  tapText "Customise Home"
-  sleep 2; tapText "Reset to the usual layout"; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 1
 fi
 
 # 8. Settings sections, the battery section and its help
@@ -215,6 +219,10 @@ adb shell am start -W -n $PKG/.MainActivity --ez smokeTest true
 sleep 5
 crashed "dark mode" && FAIL=1
 shot DarkHome
+adb shell input swipe $X $Y1 $X $Y2 400; sleep 1
+adb shell input swipe $X $Y1 $X $((H / 2)) 400; sleep 1
+shot DarkHomeLower
+adb shell input swipe $X $Y2 $X $Y1 300; adb shell input swipe $X $Y2 $X $Y1 300; sleep 1
 tapText "History"; sleep 4; shot DarkHistory
 tapText "Settings"; sleep 2; tapText "Alerts"; sleep 2; shot DarkSettings
 adb shell cmd uimode night no
