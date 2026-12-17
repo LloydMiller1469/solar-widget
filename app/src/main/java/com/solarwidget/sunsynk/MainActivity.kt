@@ -1380,7 +1380,17 @@ class MainActivity : AppCompatActivity() {
         val box = findViewById<LinearLayout>(R.id.homeChecklistSteps)
         box.removeAllViews()
         val dp = resources.displayMetrics.density
-        for (st in steps) {
+        // Finished steps share one line; the ones left each get a row with a button.
+        steps.filter { it.done }.takeIf { it.isNotEmpty() }?.let { finished ->
+            box.addView(TextView(this).apply {
+                text = "✓  " + finished.joinToString(" · ") { it.title }
+                setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyMedium)
+                setTextColor(getColor(R.color.chart_battery))
+                setPadding(0, (8 * dp).toInt(), 0, (4 * dp).toInt())
+                contentDescription = "Done: " + finished.joinToString(", ") { it.title }
+            })
+        }
+        for (st in steps.filter { !it.done }) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
                 minimumHeight = (48 * dp).toInt()

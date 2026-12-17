@@ -39,14 +39,21 @@ readings aren't available, and the day chart depends on what Deye Cloud provides
 
 ### After signing in
 
-In **Settings → Battery size**, check two things so the time estimates are right:
+A **Finish setting up** card on Home lists what's left to do (battery size, the level your battery stops at,
+the solar forecast, a widget and alerts), each with a button that takes you there. In **Settings → Battery**,
+check two things so the time estimates are right (tap **What should I enter?** if you're unsure):
 
 - **Total capacity (all batteries):** for example 2 × 5.1 kWh batteries = **10.2**. Sunsynk usually
   fills this in for you; Deye users need to enter it.
 - **Battery stops at:** the shutdown or low-battery level set on your inverter, for example 25%.
   "Time left" then counts down to that level instead of 0%.
 
-The app tells you on its Home screen when a newer version is available.
+The app tells you on its Home screen when a newer version is available, or check in **Settings → About and updates**.
+
+**Changing phones?** Your settings (battery size, alerts, forecast set-up, widget colours, Home layout and so on)
+are saved with your phone's Google backup and come back on the new phone; you just sign in again. You can
+also save them to a file and restore it in **Settings → About and updates**. Passwords and keys are never
+included in either.
 
 ## What it does
 
@@ -55,13 +62,19 @@ The app tells you on its Home screen when a newer version is available.
 ![Tap solar, battery, grid or home for details](docs/details.png)
 
 **Home screen widgets**
-- Six styles: Classic and Battery ring (4 × 2), Energy flow (4 × 3), Big battery (2 × 2), Strip (2 × 1) and Battery dot (1 × 1)
+- **Resizable:** one widget that changes as you resize it: strip (2 × 1), big battery (2 × 2), battery ring (4 × 2) and energy flow (4 × 3)
+- Six fixed styles too: Classic and Battery ring (4 × 2), Energy flow (4 × 3), Big battery (2 × 2), Strip (2 × 1) and Battery dot (1 × 1)
+- **Each widget has its own settings** when you add it (and later from "Widget settings" on Android 12+): which system it shows if your account has more than one, its colours, and what tapping it does (open the app, refresh, or go straight to battery details, History or the solar forecast)
 - Battery level, solar, home use and grid power, plus today's solar total
 - A time estimate on every widget except the dot, like "Full by 15:35" or "7 h left"
 - The battery turns amber below 30% and red below your low-battery level; the dot shows a bolt while charging
 - If no new readings arrive for 30 minutes, the widget greys out and says when the last one was, so old numbers never look current
 - Colours that match your wallpaper (Android 12+), follow your phone's light or dark mode, or stay always light or always dark. With wallpaper colours, solar, home and grid keep their own colours so they're easy to tell apart
-- Update every 15, 30 or 60 minutes, or tap ↻ to refresh straight away. Tap a widget to open the app
+- Update every 15, 30 or 60 minutes, or tap ↻ to refresh straight away
+
+**Quick Settings and shortcuts**
+- A **Quick Settings tile** shows your battery and what's happening ("Solar 62% · On battery"). Tap it to refresh, or touch and hold to open the app
+- **Touch and hold the app icon** for Refresh now, History, Battery details and Solar forecast
 
 ![All six widgets in each colour option](docs/widgets.png)
 
@@ -69,12 +82,14 @@ The app tells you on its Home screen when a newer version is available.
 - **Works with Sunsynk and Deye:** sign in with your Sunsynk Connect or Sunsynk Saver account (including older E-Linter setups), or your Deye Cloud account.
 - **Home:** a plain-English summary like "Running on solar and charging the battery", your battery level,
   a live diagram of power moving between solar, battery, home and grid, today's totals (including how much
-  of your power came from the sun) and a chart of today's solar and home use so far.
-- **Battery time estimate:** "Full by about 15:35" while charging, or "About 3 h left at current use, down to 25%"
-  while discharging. With the solar forecast on, the charging estimate follows the forecast and your usual
+  of your power came from the sun) and a chart of today's solar and home use so far. Tap **Customise Home**
+  at the bottom to drag the cards into the order you like, hide the ones you don't need, or swap the Live
+  diagram for a compact one-row version.
+- **Battery time estimate:** "Full by 15:35" while charging, or "8 h left · down to 25%" while discharging
+  (with more detail in the battery panel). With the solar forecast on, the charging estimate follows the forecast and your usual
   home use for the rest of the day, and tells you if the battery won't be full today
-  ("Not full today: about 84% by 17:00").
-- **History:** 5-minute charts of any day's solar, home, battery and grid power, plus battery level through the day. Monthly, yearly and all-time energy totals are shown as bar charts. Touch any chart to see exact values, and tap Solar, Home, Battery or Grid to show or hide that line (the app remembers your choice). Today's battery chart continues as a dashed line showing where the battery is heading: down to your "Battery stops at" level at current use, or up to full while charging.
+  ("Up to 84% today · with forecast").
+- **History:** 5-minute charts of any day's solar, home, battery and grid power, plus battery level through the day. Swipe left or right for other days. Turn on **vs yesterday** to see yesterday's solar as a faint dashed line, with totals like "▲ 16% on yesterday". Monthly, yearly and all-time energy totals are shown as bar charts. Touch any chart to see exact values, and tap Solar, Home, Battery or Grid to show or hide that line (the app remembers your choice). Today's battery chart continues as a dashed line showing where the battery is heading: down to your "Battery stops at" level at current use, or up to full while charging.
 - **Details:** tap solar, battery, grid or home in the Live diagram for a panel with more:
   - Solar: each panel string's voltage, current and power, what it made today and in total, and today's peak
   - Battery: time estimate (and whether it uses the forecast), voltage, current, temperature, size, and energy charged and discharged today
@@ -96,6 +111,7 @@ The app tells you on its Home screen when a newer version is available.
 - Battery low, at a level you choose
 - Grid power off, with an estimate of how long your battery will last (down to your "Battery stops at" level)
 - Grid power back
+- **Outage countdown:** while the grid is off, a quiet notification stays at the top of your screen with how long the battery should last ("On battery · 4 h 20 min left") and a bar for the battery level, plus Refresh and Open buttons. It goes away when the grid comes back
 - Inverter not reporting
 - A daily summary after sunset
 
@@ -104,6 +120,8 @@ Alerts are checked each time the widgets update, so one can arrive up to one upd
 **Good to know**
 - Free, with no ads and no tracking.
 - Needs Android 8 or newer.
+- Settings is split into sections (System, Battery, Solar forecast, Widgets, Alerts, Watch, About and updates), each with a one-line summary, so you can see how things are set up at a glance.
+- Works in dark mode and with large text: with the text size turned up, the totals go two to a row and the Live diagram becomes a simple list. Screen readers describe each chart (its high point and latest value).
 
 Screens and widgets above use example readings.
 
@@ -154,6 +172,8 @@ the same build.
   details to Forecast.Solar or Solcast. Nothing from your Sunsynk or Deye account is shared with them.
   There are no ads, analytics or other servers.
 - Location permission is only asked for if you tap "Use my location" when setting up the forecast.
+- Settings backup (Google backup, or a file you save) contains only settings: never your password, token,
+  Deye App Secret or Solcast key, and no readings.
 - The watch app gets its readings from your phone over Wear OS's own phone-watch connection. It doesn't
   connect to Sunsynk, Deye or anything else itself.
 

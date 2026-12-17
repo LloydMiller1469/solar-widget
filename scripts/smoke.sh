@@ -166,8 +166,9 @@ shot OutageHome
 adb shell cmd statusbar expand-notifications; sleep 3
 shot OutageNotification
 adb shell cmd statusbar collapse; sleep 1
-adb shell cmd statusbar add-tile $PKG/.SolarTile || true
-sleep 1
+# Put the tile first so it's on the first page
+adb shell settings put secure sysui_qs_tiles "custom($PKG/.SolarTile),internet,bt,flashlight" || true
+sleep 2
 adb shell cmd statusbar expand-settings; sleep 3
 crashed "quick settings tile" && FAIL=1
 shot QuickTile
@@ -179,15 +180,15 @@ adb shell am force-stop $PKG
 adb shell am start -W -n $PKG/.MainActivity --ez smokeTest true
 sleep 5
 shot Checklist
-adb shell input swipe $X $Y1 $X $Y2 300; sleep 1
-adb shell input swipe $X $Y1 $X $Y2 300; sleep 1
-adb shell input swipe $X $Y1 $X $Y2 300; sleep 1
+for i in 1 2 3 4 5 6 7; do adb shell input swipe $X $Y1 $X $Y2 200; done; sleep 1
 if tapText "Customise Home"; then sleep 2; crashed "customise" && FAIL=1; shot Customise
   tapText "One row" && sleep 1 && shot CustomiseOneRow
   adb shell input keyevent KEYCODE_BACK; sleep 1
-  adb shell input swipe $X $Y2 $X $Y1 300; adb shell input swipe $X $Y2 $X $Y1 300; adb shell input swipe $X $Y2 $X $Y1 300; sleep 1
+  for i in 1 2 3 4 5 6 7; do adb shell input swipe $X $Y2 $X $Y1 200; done; sleep 1
+  adb shell input swipe $X $Y1 $X $((H / 2)) 300; sleep 1
   shot HomeOneRow
-  tapText "Customise Home" || { adb shell input swipe $X $Y1 $X $Y2 300; adb shell input swipe $X $Y1 $X $Y2 300; adb shell input swipe $X $Y1 $X $Y2 300; sleep 1; tapText "Customise Home"; }
+  for i in 1 2 3 4 5 6 7; do adb shell input swipe $X $Y1 $X $Y2 200; done; sleep 1
+  tapText "Customise Home"
   sleep 2; tapText "Reset to the usual layout"; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 1
 fi
 
@@ -196,6 +197,7 @@ tapText "Settings"; sleep 2
 shot SettingsSections
 tapText "Battery" && sleep 2 && shot SettingsBattery
 tapText "What should I enter?" && sleep 2 && { crashed "battery help" && FAIL=1; shot BatteryHelp; adb shell input keyevent KEYCODE_BACK; sleep 1; }
+tapText "Battery"; sleep 1
 tapText "About and updates" && sleep 2 && { adb shell input swipe $X $Y1 $X $Y2 300; sleep 1; shot SettingsAbout; }
 crashed "settings sections" && FAIL=1
 
@@ -224,6 +226,8 @@ crashed "large text" && FAIL=1
 shot LargeHome
 adb shell input swipe $X $Y1 $X $Y2 400; sleep 1
 shot LargeHomeLower
+for i in 1 2; do adb shell input swipe $X $Y1 $X $Y2 400; done; sleep 1
+shot LargeHomeBottom
 adb shell settings put system font_scale 1.0
 
 echo "---- preview warnings ----"
