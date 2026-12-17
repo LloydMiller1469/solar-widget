@@ -37,7 +37,9 @@ object ChargeForecast {
     fun plan(p: Prefs, s: Snapshot, now: Long = System.currentTimeMillis()): ChargePlan? =
         plan(s, p.batteryKwh, Forecasts.cached(p), p.avgHomeKw.toDouble(), p.maxChargeKw.toDouble(), now)
 
-    fun plan(s: Snapshot, batteryKwh: Float, f: SolarForecast?, avgHomeKw: Double, maxChargeKw: Double, now: Long): ChargePlan? {
+    /** [path], if given, receives the expected level (time, %) every 5 minutes. */
+    fun plan(s: Snapshot, batteryKwh: Float, f: SolarForecast?, avgHomeKw: Double, maxChargeKw: Double, now: Long,
+             path: MutableList<Pair<Long, Double>>? = null): ChargePlan? {
         if (f == null || batteryKwh <= 0f || s.soc.isNaN() || s.soc >= 99 || !s.charging) return null
         val battKw = abs(s.battW) / 1000.0
         val pvKw = s.pvW / 1000.0
@@ -68,10 +70,60 @@ object ChargeForecast {
             if (soc >= 95) charge *= 0.5            // batteries slow down near full
             soc += charge * (STEP_MS / 3_600_000.0) / batteryKwh * 100
             t += STEP_MS
+            path?.add(t to soc.coerceAtMost(100.0))
             if (soc >= 99.5) return ChargePlan.FullAt(t)
             if (soc > best + 0.05) { best = soc; bestAt = t }
         }
         return ChargePlan.Peaks(best.coerceAtMost(99.0), bestAt)
+    }
+
+    /** The expected battery level for the rest of today, drawn dashed on the battery chart. */
+    class Projection(val xs: FloatArray, val ys: FloatArray, val label: String?)
+
+    /**
+     * From the last reading ([startHour], [startSoc]) to midnight. Discharging uses the current rate down to
+     * the "Battery stops at" level, the same as the "time left" estimate. Charging uses the forecast plan when
+     * there is one, otherwise the current rate up to full.
+     */
+    fun project(p: Prefs, s: Snapshot, startHour: Float, startSoc: Float, now: Long = System.currentTimeMillis()): Projection? {
+        val kwh = p.batteryKwh
+        if (s.soc.isNaN() || kwh <= 0f || abs(s.battW) < 50) return null
+        val zone = ZoneId.systemDefault()
+        val dayStart = LocalDate.now().atStartOfDay(zone).toInstant().toEpochMilli()
+        fun hour(t: Long) = ((t - dayStart) / 3_600_000.0).toFloat()
+        fun clock(t: Long): String {
+            val tomorrow = Instant.ofEpochMilli(t).atZone(zone).toLocalDate() != LocalDate.now()
+            return hhmm(t) + if (tomorrow) " tomorrow" else ""
+        }
+        val kw = abs(s.battW) / 1000.0
+        val xs = arrayListOf(startHour); val ys = arrayListOf(startSoc)
+        val label: String?
+        if (s.discharging) {
+            val reserve = p.batteryReserve.toFloat()
+            if (startSoc <= reserve) return Projection(xs.toFloatArray(), ys.toFloatArray(), "At the lowest level (${p.batteryReserve}%)")
+            val hoursLeft = (startSoc - reserve) / 100.0 * kwh / kw
+            val endHour = minOf(24f, startHour + hoursLeft.toFloat())
+            xs.add(endHour); ys.add((startSoc - (endHour - startHour) * kw / kwh * 100).toFloat().coerceAtLeast(reserve))
+            val reachAt = now + (hoursLeft * 3_600_000).toLong()
+            label = if (hoursLeft > 48) null else "${p.batteryReserve}% around ${clock(reachAt)} at current use"
+        } else if (s.charging) {
+            val path = ArrayList<Pair<Long, Double>>()
+            val plan = plan(s, kwh, Forecasts.cached(p), p.avgHomeKw.toDouble(), p.maxChargeKw.toDouble(), now, path)
+            if (plan != null) {
+                val offset = startSoc - s.soc.toFloat()     // join the line onto the chart
+                path.filter { hour(it.first) in startHour..24f }.forEach { xs.add(hour(it.first)); ys.add((it.second + offset).toFloat().coerceIn(0f, 100f)) }
+                label = when (plan) {
+                    is ChargePlan.FullAt -> "Full around ${hhmm(plan.at)}"
+                    is ChargePlan.Peaks -> "Up to ${plan.soc.toInt()}% around ${hhmm(plan.at)}"
+                }
+            } else {
+                val hoursToFull = (100 - startSoc) / 100.0 * kwh / kw
+                val endHour = minOf(24f, startHour + hoursToFull.toFloat())
+                xs.add(endHour); ys.add((startSoc + (endHour - startHour) * kw / kwh * 100).toFloat().coerceAtMost(100f))
+                label = if (hoursToFull > 24) null else "Full around ${clock(now + (hoursToFull * 3_600_000).toLong())} at the current rate"
+            }
+        } else return null
+        return Projection(xs.toFloatArray(), ys.toFloatArray(), label)
     }
 
     /** Forecast power (kW) at a moment, between the forecast's points. */
