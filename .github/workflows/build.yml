@@ -88,5 +88,5 @@ jobs:
           gh release delete latest --cleanup-tag -y || true
           gh release create latest SolarWidget.apk \
             --title "Solar Widget (build ${{ github.run_number }})" \
-            --notes "Tap SolarWidget.apk below to download and install. Unofficial app, not affiliated with Sunsynk." \
+            --notes "Tap SolarWidget.apk below to download and install. For Sunsynk and Deye systems. Unofficial app, not affiliated with Sunsynk or Deye. What it does and how to set it up: https://github.com/LloydMiller1469/solar-widget#readme" \
             --target ${{ github.sha }} --latest

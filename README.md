@@ -1,8 +1,9 @@
-# Solar Widget for Sunsynk
+# Solar Widget for Sunsynk and Deye
 
 Your Sunsynk or Deye solar system on your Android home screen. Sign in with your Sunsynk Connect,
 Sunsynk Saver or Deye Cloud account, and Solar Widget shows what your system is doing at a glance,
-without opening the official app: battery, solar, home and grid power, history charts and alerts.
+without opening the official app: battery, solar, home and grid power, time estimates, history charts,
+an optional solar forecast and alerts.
 
 > **Unofficial.** This app is not made by, endorsed by or affiliated with Sunsynk or Deye.
 > It reads the same cloud data as the Sunsynk Connect, Sunsynk Saver and Deye Cloud apps,
@@ -36,6 +37,15 @@ readings aren't available, and the day chart depends on what Deye Cloud provides
 
 <br clear="right">
 
+### After signing in
+
+In **Settings → Battery size**, check two things so the time estimates are right:
+
+- **Total capacity (all batteries):** for example 2 × 5.1 kWh batteries = **10.2**. Sunsynk usually
+  fills this in for you; Deye users need to enter it.
+- **Battery stops at:** the shutdown or low-battery level set on your inverter, for example 25%.
+  "Time left" then counts down to that level instead of 0%.
+
 The app tells you on its Home screen when a newer version is available.
 
 ## What it does
@@ -57,15 +67,26 @@ The app tells you on its Home screen when a newer version is available.
 
 **The app**
 - **Works with Sunsynk and Deye:** sign in with your Sunsynk Connect or Sunsynk Saver account (including older E-Linter setups), or your Deye Cloud account.
-- **Home:** a plain-English summary like "Running on solar and charging the battery". Your battery level comes with a time estimate, such as "Full by about 15:35" or "About 7 h left". In Settings, enter your total battery size (all batteries together, e.g. 2 × 5.1 = 10.2 kWh) and the level your inverter stops at, so "time left" counts down to that level instead of 0%. With the solar forecast on, the charging estimate follows the forecast for the rest of the day, and tells you if the battery won't be full today ("Not full today: about 84% by 17:00"). A live diagram shows power moving between solar, battery, home and grid, and today's totals show how much of your power came from the sun. A small chart shows today's solar and home use so far.
+- **Home:** a plain-English summary like "Running on solar and charging the battery", your battery level,
+  a live diagram of power moving between solar, battery, home and grid, today's totals (including how much
+  of your power came from the sun) and a chart of today's solar and home use so far.
+- **Battery time estimate:** "Full by about 15:35" while charging, or "About 3 h left at current use, down to 25%"
+  while discharging. With the solar forecast on, the charging estimate follows the forecast and your usual
+  home use for the rest of the day, and tells you if the battery won't be full today
+  ("Not full today: about 84% by 17:00").
 - **History:** 5-minute charts of any day's solar, home, battery and grid power, plus battery level through the day. Monthly, yearly and all-time energy totals are shown as bar charts. Touch any chart to see exact values, and tap Solar, Home, Battery or Grid to show or hide that line (the app remembers your choice).
 - **Details:** tap solar, battery, grid or home in the Live diagram for a panel with more:
   - Solar: each panel string's voltage, current and power, what it made today and in total, and today's peak
-  - Battery: time estimate, voltage, current, temperature, size, and energy charged and discharged today
+  - Battery: time estimate (and whether it uses the forecast), voltage, current, temperature, size, and energy charged and discharged today
   - Grid: on or off, voltage, frequency, energy bought and sold today, and the last outage
   - Home: energy used today, today's peak, and the backup circuit compared with other circuits
   - Each panel has a chart of today that you can touch for exact values
-- **Solar forecast** (optional): how much solar to expect today and tomorrow, with a dashed line in the Today chart for the rest of the day. When tomorrow looks clearly weaker or sunnier, a tip suggests when to run heavy appliances. Tap the card for each day hour by hour and its best hours. It uses Forecast.Solar (no account needed) or Solcast (more accurate; needs your own free account). Turn it on in Settings and enter your location, panel size, the direction your panels face and the roof angle.
+- **Solar forecast** (optional): how much solar to expect today and tomorrow, with a dashed line in the Today
+  chart for the rest of the day. When tomorrow looks clearly weaker or sunnier, a tip suggests when to run
+  heavy appliances. Tap the card to see each day hour by hour, its best hours and peak, and for today when
+  the battery should be full. It uses Forecast.Solar (no account needed) or Solcast (often more accurate;
+  needs your own free account, and gives more days). Turn it on in Settings and enter your location,
+  panel size, the direction your panels face and the roof angle.
 - **Systems:** switch between the solar systems on your account.
 - **Widgets:** a live preview of every widget style with your readings. Pick the widget colours there, and add any widget to your home screen with one tap.
 
@@ -73,7 +94,7 @@ The app tells you on its Home screen when a newer version is available.
 
 **Alerts** (each one optional)
 - Battery low, at a level you choose
-- Grid power off, with an estimate of how long your battery will last
+- Grid power off, with an estimate of how long your battery will last (down to your "Battery stops at" level)
 - Grid power back
 - Inverter not reporting
 - A daily summary after sunset
@@ -82,7 +103,6 @@ Alerts are checked each time the widgets update, so one can arrive up to one upd
 
 **Good to know**
 - Free, with no ads and no tracking.
-- The app tells you on its Home screen when an update is available.
 - Needs Android 8 or newer.
 
 Screens and widgets above use example readings.
