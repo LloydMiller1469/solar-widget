@@ -73,8 +73,12 @@ class Prefs(context: Context) {
         set(v) = sp.edit { putString("deyeRegion", v.name) }
 
     /** The cloud this account signs in to. */
-    fun cloud(): SolarCloud =
-        if (server == Server.DEYE) DeyeApi(deyeRegion, deyeAppId, deyeAppSecret) else SunsynkApi(server)
+    fun cloud(): SolarCloud = when (server) {
+        Server.DEYE -> DeyeApi(deyeRegion, deyeAppId, deyeAppSecret)
+        Server.VICTRON -> VictronApi(password.orEmpty())   // the VRM access token, kept encrypted
+        Server.GROWATT -> GrowattApi(inverterSn)
+        else -> SunsynkApi(server)
+    }
 
     /** Today's totals shown under the Live diagram, cached as JSON. */
     var todayStats: String?

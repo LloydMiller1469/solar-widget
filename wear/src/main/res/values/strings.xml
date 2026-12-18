@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Solar Widget</string>
+    <string name="app_name">Solar Glance</string>
     <string name="tile_battery">Solar battery</string>
     <string name="tile_forecast">Solar forecast</string>
     <string name="comp_battery">Battery level</string>

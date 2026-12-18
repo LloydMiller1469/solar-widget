@@ -563,7 +563,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="Only your rough location (to about 1 km) and panel details are sent to the forecast service. Nothing from your Sunsynk or Deye account is shared."
+                android:text="Only your rough location (to about 1 km) and panel details are sent to the forecast service. Nothing from your monitoring account is shared."
                 android:textAppearance="?attr/textAppearanceBodySmall"
                 android:textColor="?attr/colorOnSurfaceVariant" />
         </LinearLayout>
@@ -1225,7 +1225,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:text="The watch app shows your battery and today's forecast as tiles and watch-face complications. It updates whenever this phone gets a new reading. Install SolarWidget-Wear.apk from the GitHub release on the watch."
+                android:text="The watch app shows your battery and today's forecast as tiles and watch-face complications. It updates whenever this phone gets a new reading. Install SolarWidget-Wear.apk (Solar Glance for Wear OS) from the GitHub release on the watch."
                 android:textAppearance="?attr/textAppearanceBodySmall"
                 android:textColor="?attr/colorOnSurfaceVariant" />
             <com.google.android.material.button.MaterialButton

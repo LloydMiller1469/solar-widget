@@ -53,7 +53,7 @@ object Backup {
     /** Reads a saved file (or the backup copy). Returns how many settings were applied. */
     fun restore(context: Context, text: String): Int {
         val o = JSONObject(text)
-        require(o.optString("app") == "solar-widget") { "This isn't a Solar Widget settings file" }
+        require(o.optString("app") == "solar-widget") { "This isn't a Solar Glance settings file" }
         return apply(context, o.getJSONObject("settings").toString())
     }
 

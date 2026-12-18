@@ -34,7 +34,7 @@ want = sys.argv[1]
 xml = open("ui.xml", encoding="utf-8").read()
 for m in re.finditer(r'<node [^>]*>', xml):
     n = m.group(0)
-    if f'text="{want}"' in n or f'content-desc="{want}"' in n:
+    if f'text="{want}"' in n or f'content-desc="{want}"' in n or (want.startswith("id/") and f':{want}"' in n):
         b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
         if b:
             x1, y1, x2, y2 = map(int, b.groups())
@@ -51,6 +51,14 @@ adb shell am start -W -n $PKG/.MainActivity
 sleep 8
 crashed "launch" && FAIL=1
 shot signin
+tapText "Victron VRM" && sleep 2 && { crashed "victron sign-in" && FAIL=1; shot SignInVictron; }
+tapText "Growatt" && sleep 2 && { crashed "growatt sign-in" && FAIL=1; shot SignInGrowatt; }
+# Signing in with a made-up Victron token should fail politely, not crash
+tapText "Victron VRM"; sleep 1
+tapText "id/signPassword" && adb shell input text "not-a-real-token" && adb shell input keyevent KEYCODE_BACK
+tapText "Sign in" ; sleep 8
+crashed "victron bad token" && FAIL=1
+shot SignInVictronError
 
 # 2. Launch in test mode so the tabs are visible, then tap each one
 adb shell am force-stop $PKG

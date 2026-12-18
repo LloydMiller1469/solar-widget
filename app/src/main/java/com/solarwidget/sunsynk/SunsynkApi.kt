@@ -14,7 +14,14 @@ import javax.crypto.Cipher
 enum class Server(val host: String, val source: String, val label: String) {
     SUNSYNK("api.sunsynk.net", "sunsynk", "Sunsynk (sunsynk.net)"),
     INTELESS("pv.inteless.com", "elinter", "E-Linter / Inteless (pv.inteless.com)"),
-    DEYE("eu1-developer.deyecloud.com", "deye", "Deye Cloud");
+    DEYE("eu1-developer.deyecloud.com", "deye", "Deye Cloud"),
+    VICTRON("vrmapi.victronenergy.com", "victron", "Victron VRM"),
+    GROWATT("openapi.growatt.com", "growatt", "Growatt");
+
+    /** The short name used in messages ("Couldn't reach Growatt"). */
+    val brand: String get() = when (this) {
+        SUNSYNK -> "Sunsynk"; INTELESS -> "E-Linter"; DEYE -> "Deye Cloud"; VICTRON -> "Victron VRM"; GROWATT -> "Growatt"
+    }
 
     companion object {
         fun fromName(name: String?): Server = entries.firstOrNull { it.name == name } ?: SUNSYNK

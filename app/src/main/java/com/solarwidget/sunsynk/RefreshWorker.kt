@@ -20,7 +20,7 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             prefs.lastError = "Sign-in failed: ${e.message}"
             Result.success() // don't hammer the server with retries on a bad password
         } catch (e: Exception) {
-            prefs.lastError = e.message ?: "Couldn't reach Sunsynk"
+            prefs.lastError = e.message ?: "Couldn't reach ${prefs.server.brand}"
             if (runAttemptCount < 2) Result.retry() else Result.success()
         } finally {
             prefs.refreshing = false

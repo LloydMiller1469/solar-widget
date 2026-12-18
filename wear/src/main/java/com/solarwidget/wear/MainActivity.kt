@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
         val s = WatchStore.load(this)
         val status = findViewById<TextView>(R.id.status)
         if (s == null) {
-            status.text = "Open Solar Widget on your phone and sign in. Readings appear here after the next refresh."
+            status.text = "Open Solar Glance on your phone and sign in. Readings appear here after the next refresh."
             findViewById<TextView>(R.id.soc).text = ""
             return
         }

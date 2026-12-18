@@ -1,14 +1,15 @@
-# Solar Widget for Sunsynk and Deye
+# Solar Glance for Sunsynk, Deye, Victron and Growatt
 
-Your Sunsynk or Deye solar system on your Android home screen. Sign in with your Sunsynk Connect,
-Sunsynk Saver or Deye Cloud account, and Solar Widget shows what your system is doing at a glance,
+*Previously called Solar Widget.*
+
+Your solar system on your Android home screen. Sign in with your Sunsynk Connect, Sunsynk Saver,
+Deye Cloud, Victron VRM or Growatt account, and Solar Glance shows what your system is doing at a glance,
 without opening the official app: battery, solar, home and grid power, time estimates, history charts,
 an optional solar forecast, alerts and a Wear OS watch app.
 
-> **Unofficial.** This app is not made by, endorsed by or affiliated with Sunsynk or Deye.
-> It reads the same cloud data as the Sunsynk Connect, Sunsynk Saver and Deye Cloud apps,
-> using your own account. If Sunsynk changes how its cloud works, the app may stop
-> working until it's updated.
+> **Unofficial.** This app is not made by, endorsed by or affiliated with Sunsynk, Deye, Victron
+> or Growatt. It reads the same cloud data as their own apps, using your own account. If one of
+> them changes how its cloud works, the app may stop working for that system until it's updated.
 
 ## Download
 
@@ -18,8 +19,10 @@ an optional solar forecast, alerts and a Wear OS watch app.
 2. Open it. Android will ask you to allow installs from your browser or Files app: allow it.
    You may also see a Play Protect warning about an unknown developer; that's normal
    for apps installed outside the Play Store.
-3. Open **Solar Widget** and sign in with the email and password you use in Sunsynk Connect,
-   Sunsynk Saver or Deye Cloud.
+3. Open **Solar Glance**, choose your system (Sunsynk, E-Linter, Deye Cloud, Victron VRM or Growatt)
+   and sign in with the account you use in its app.
+
+Already have Solar Widget? Installing this updates it in place; your settings and widgets stay.
 
 ### Deye Cloud users
 
@@ -29,13 +32,34 @@ Deye only lets other apps in through its developer site, so you also need a free
 **App Secret**:
 
 1. Go to [developer.deyecloud.com](https://developer.deyecloud.com/app) and sign in with your Deye Cloud account.
-2. Create an application (any name, e.g. Solar Widget).
-3. On the Solar Widget sign-in screen, choose **Deye Cloud**, pick your region, and paste the App ID and App Secret.
+2. Create an application (any name, e.g. Solar Glance).
+3. On the Solar Glance sign-in screen, choose **Deye Cloud**, pick your region, and paste the App ID and App Secret.
 
 Deye Cloud gives less detail than Sunsynk: grid on/off alerts, battery size and per-string solar
 readings aren't available, and the day chart depends on what Deye Cloud provides for your system.
 
 <br clear="right">
+
+### Victron users
+
+Victron systems with a GX device (Cerbo GX, Venus GX, Ekrano and so on) that report to the
+[VRM portal](https://vrm.victronenergy.com). Instead of your VRM password, Solar Glance uses an
+**access token**, which you can remove at any time:
+
+1. Sign in to VRM and go to **Preferences → Integrations → Access tokens**.
+2. Add a token (any name, e.g. Solar Glance) and copy it.
+3. On the sign-in screen, choose **Victron VRM** and paste the token.
+
+You get battery, solar (DC- and AC-coupled), home, grid, grid on/off alerts, and History from VRM's
+15-minute records. Readings are as fresh as your GX's VRM logging interval (set on the GX under
+VRM online portal → Log interval). Battery size isn't reported, so enter yours in Settings → Battery.
+
+### Growatt users
+
+Sign in with your **Growatt username and password** (the ones for the ShinePhone app or
+server.growatt.com). Battery inverters show the most: SPF off-grid/storage, SPH hybrids and
+MIN/MOD/MID inverters with a battery. Grid on/off alerts and battery size aren't available, and
+History shows solar for months and years (no all-time view).
 
 ### After signing in
 
@@ -79,7 +103,7 @@ included in either.
 ![All six widgets in each colour option](docs/widgets.png)
 
 **The app**
-- **Works with Sunsynk and Deye:** sign in with your Sunsynk Connect or Sunsynk Saver account (including older E-Linter setups), or your Deye Cloud account.
+- **Works with Sunsynk, Deye, Victron and Growatt:** sign in with your Sunsynk Connect or Sunsynk Saver account (including older E-Linter setups), Deye Cloud, Victron VRM (with an access token) or Growatt.
 - **Home:** a plain-English summary like "Running on solar and charging the battery", your battery level,
   a live diagram of power moving between solar, battery, home and grid, today's totals (including how much
   of your power came from the sun) and a chart of today's solar and home use so far. Tap **Customise Home**
@@ -140,12 +164,12 @@ Garmin, Huawei and other watches that don't run Wear OS can't use it.
 - **Complications** for watch faces that support them: battery level, solar power now, and the battery time estimate.
 - **Watch screen** with the same readings, plus **Refresh** and **Open on phone** buttons.
 
-The watch gets its readings from Solar Widget on your phone, so there's nothing to sign in to on the watch.
+The watch gets its readings from Solar Glance on your phone, so there's nothing to sign in to on the watch.
 It updates whenever the phone refreshes, and looking at a tile asks the phone for a fresh reading.
 
 ### Installing it on your watch
 
-Because Solar Widget isn't in the Play Store, the watch app has to be installed from your phone over Wi-Fi.
+Because Solar Glance isn't in the Play Store, the watch app has to be installed from your phone over Wi-Fi.
 This takes about 5 minutes, once.
 
 1. **Update the phone app** to the latest version (build 34 or newer) and make sure you're signed in.
@@ -161,17 +185,17 @@ This takes about 5 minutes, once.
 6. **Turn Wireless debugging off again** on the watch (it uses battery).
 7. **Add the tiles:** on the watch, swipe left from the watch face, long-press a tile, tap **+**,
    and choose **Solar battery** or **Solar forecast**. For complications, long-press the watch face →
-   **Customise** → pick a complication spot → **Solar Widget**.
+   **Customise** → pick a complication spot → **Solar Glance**.
 
 Updates to the watch app are installed the same way. The phone and watch apps work best when they're
 the same build.
 
 ## Privacy
 
-- Your password (and Deye App Secret or Solcast key) is stored on your phone, encrypted with a key held in Android's Keystore.
-- The app talks only to Sunsynk's or Deye's servers (for your data) and to GitHub (to check for updates).
+- Your password or VRM access token (and Deye App Secret or Solcast key) is stored on your phone, encrypted with a key held in Android's Keystore.
+- The app talks only to the monitoring service you sign in to (Sunsynk, Deye, Victron or Growatt) for your data, and to GitHub (to check for updates).
   If you turn on the solar forecast, it also sends your rough location (rounded to about 1 km) and panel
-  details to Forecast.Solar or Solcast. Nothing from your Sunsynk or Deye account is shared with them.
+  details to Forecast.Solar or Solcast. Nothing from your monitoring account is shared with them.
   There are no ads, analytics or other servers.
 - Location permission is only asked for if you tap "Use my location" when setting up the forecast.
 - Settings backup (Google backup, or a file you save) contains only settings: never your password, token,

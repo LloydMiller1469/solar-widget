@@ -105,6 +105,6 @@ jobs:
         run: |
           gh release delete latest --cleanup-tag -y || true
           gh release create latest SolarWidget.apk SolarWidget-Wear.apk \
-            --title "Solar Widget (build ${{ github.run_number }})" \
-            --notes "Tap SolarWidget.apk below to download and install on your phone. SolarWidget-Wear.apk is the optional Wear OS watch app (see the guide on the project page for how to install it). For Sunsynk and Deye systems. Unofficial app, not affiliated with Sunsynk or Deye. What it does and how to set it up: https://github.com/LloydMiller1469/solar-widget#readme" \
+            --title "Solar Glance (build ${{ github.run_number }})" \
+            --notes "Solar Glance (previously Solar Widget). Tap SolarWidget.apk below to download and install on your phone; it updates the app you already have. SolarWidget-Wear.apk is the optional Wear OS watch app (see the guide on the project page for how to install it). For Sunsynk, Deye, Victron and Growatt systems. Unofficial app, not affiliated with Sunsynk, Deye, Victron or Growatt. What it does and how to set it up: https://github.com/LloydMiller1469/solar-widget#readme" \
             --target ${{ github.sha }} --latest

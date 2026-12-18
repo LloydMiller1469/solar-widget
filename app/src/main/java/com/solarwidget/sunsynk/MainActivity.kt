@@ -272,7 +272,7 @@ class MainActivity : AppCompatActivity() {
             } catch (e: AuthException) {
                 prefs.lastError = "Sign-in failed: ${e.message}"
             } catch (e: Exception) {
-                prefs.lastError = e.message ?: "Couldn't reach Sunsynk"
+                prefs.lastError = e.message ?: "Couldn't reach ${prefs.server.brand}"
             }
             Widgets.updateAll(this@MainActivity)
             renderHome()
@@ -702,7 +702,7 @@ class MainActivity : AppCompatActivity() {
             val note = v.findViewById<TextView>(R.id.detNote)
             note.visibility = View.VISIBLE
             note.text = when {
-                !cloud.supportsGridStatus -> "Grid on/off status isn't available from Deye Cloud."
+                !cloud.supportsGridStatus -> "Grid on/off status isn't available from ${prefs.server.brand}."
                 prefs.lastOutageStart > 0 -> {
                     val start = prefs.lastOutageStart; val end = prefs.lastOutageEnd
                     val day = java.time.Instant.ofEpochMilli(start).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
@@ -826,12 +826,12 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 val plants = repo.plants()
-                hint.text = "From your Sunsynk account. The widgets show the system you pick here."
+                hint.text = "From your ${prefs.server.brand} account. The widgets show the system you pick here."
                 for (p in plants) {
                     val row = LayoutInflater.from(this@MainActivity).inflate(R.layout.item_system, sheet, false) as MaterialCardView
                     val selected = p.id == prefs.plantId
                     row.findViewById<TextView>(R.id.sysName).text = p.name
-                    row.findViewById<TextView>(R.id.sysInfo).text = p.info.ifBlank { "Sunsynk system" }
+                    row.findViewById<TextView>(R.id.sysInfo).text = p.info.ifBlank { "${prefs.server.brand} system" }
                     row.findViewById<View>(R.id.sysCheck).visibility = if (selected) View.VISIBLE else View.INVISIBLE
                     row.setCardBackgroundColor(MaterialColors.getColor(row,
                         if (selected) com.google.android.material.R.attr.colorSecondaryContainer
@@ -859,37 +859,61 @@ class MainActivity : AppCompatActivity() {
     private fun setUpSignIn() {
         val email = findViewById<TextInputEditText>(R.id.signEmail)
         val pass = findViewById<TextInputEditText>(R.id.signPassword)
-        val server = findViewById<MaterialButtonToggleGroup>(R.id.signServer)
+        val emailBox = findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.signEmailBox)
+        val passBox = findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.signPasswordBox)
+        val server = findViewById<com.google.android.material.chip.ChipGroup>(R.id.signServer)
+        val hint = findViewById<TextView>(R.id.signServerHint)
         val button = findViewById<MaterialButton>(R.id.signIn)
         val status = findViewById<TextView>(R.id.signStatus)
         val deyeBox = findViewById<View>(R.id.signDeyeBox)
+        val victronBox = findViewById<View>(R.id.signVictronBox)
         val region = findViewById<MaterialButtonToggleGroup>(R.id.signRegion)
         val appId = findViewById<TextInputEditText>(R.id.signAppId)
         val appSecret = findViewById<TextInputEditText>(R.id.signAppSecret)
-        email.setText(prefs.username)
-        appId.setText(prefs.deyeAppId)
-        server.check(when (prefs.server) { Server.INTELESS -> R.id.signInteless; Server.DEYE -> R.id.signDeye; else -> R.id.signSunsynk })
-        region.check(when (prefs.deyeRegion) { DeyeRegion.US -> R.id.regionUs; DeyeRegion.APAC -> R.id.regionApac; else -> R.id.regionEu })
-        deyeBox.visibility = if (prefs.server == Server.DEYE) View.VISIBLE else View.GONE
-        server.addOnButtonCheckedListener { _, id, checked ->
-            if (checked) deyeBox.visibility = if (id == R.id.signDeye) View.VISIBLE else View.GONE
+        val chipFor = mapOf(Server.SUNSYNK to R.id.signSunsynk, Server.INTELESS to R.id.signInteless, Server.DEYE to R.id.signDeye,
+            Server.VICTRON to R.id.signVictron, Server.GROWATT to R.id.signGrowatt)
+        fun selectedServer() = chipFor.entries.firstOrNull { it.value == server.checkedChipId }?.key ?: Server.SUNSYNK
+
+        /** Shows the fields each system needs. */
+        fun show(s: Server) {
+            deyeBox.visibility = if (s == Server.DEYE) View.VISIBLE else View.GONE
+            victronBox.visibility = if (s == Server.VICTRON) View.VISIBLE else View.GONE
+            emailBox.visibility = if (s == Server.VICTRON) View.GONE else View.VISIBLE
+            passBox.hint = if (s == Server.VICTRON) "VRM access token" else "Password"
+            emailBox.hint = if (s == Server.GROWATT) "Growatt username" else "Email or username"
+            hint.text = when (s) {
+                Server.SUNSYNK -> "The Sunsynk Connect or Sunsynk Saver app."
+                Server.INTELESS -> "If you sign in at pv.inteless.com."
+                Server.DEYE -> "The Deye Cloud app. Deye needs a free App ID too (below)."
+                Server.VICTRON -> "Victron systems with a GX device (Cerbo, Venus) on the VRM portal."
+                Server.GROWATT -> "The ShinePhone app or server.growatt.com. Battery inverters (SPF, SPH, MIN/MOD) show the most."
+            }
         }
+        email.setText(if (prefs.server == Server.VICTRON) "" else prefs.username)
+        appId.setText(prefs.deyeAppId)
+        server.check(chipFor.getValue(prefs.server))
+        region.check(when (prefs.deyeRegion) { DeyeRegion.US -> R.id.regionUs; DeyeRegion.APAC -> R.id.regionApac; else -> R.id.regionEu })
+        show(prefs.server)
+        server.setOnCheckedStateChangeListener { _, _ -> show(selectedServer()); status.visibility = View.GONE }
         findViewById<View>(R.id.signDeyeSite).setOnClickListener {
             startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://developer.deyecloud.com/app")))
         }
+        findViewById<View>(R.id.signVictronSite).setOnClickListener {
+            startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://vrm.victronenergy.com/access-tokens")))
+        }
 
         button.setOnClickListener {
-            val user = email.text?.toString()?.trim().orEmpty()
-            val pw = pass.text?.toString().orEmpty()
+            val chosen = selectedServer()
+            val user = if (chosen == Server.VICTRON) "Victron VRM" else email.text?.toString()?.trim().orEmpty()
+            val pw = pass.text?.toString()?.trim().orEmpty()
             if (user.isBlank() || pw.isBlank()) {
-                status.text = "Enter your Sunsynk email and password."
+                status.text = when (chosen) {
+                    Server.VICTRON -> "Paste your VRM access token. The box above explains where to make one."
+                    Server.GROWATT -> "Enter your Growatt username and password."
+                    else -> "Enter your ${chosen.brand} email and password."
+                }
                 status.visibility = View.VISIBLE
                 return@setOnClickListener
-            }
-            val chosen = when (server.checkedButtonId) {
-                R.id.signInteless -> Server.INTELESS
-                R.id.signDeye -> Server.DEYE
-                else -> Server.SUNSYNK
             }
             if (chosen == Server.DEYE && (appId.text.isNullOrBlank() || appSecret.text.isNullOrBlank())) {
                 status.text = "Enter your Deye App ID and App Secret. The box above explains where to get them."
@@ -922,7 +946,7 @@ class MainActivity : AppCompatActivity() {
                     loadTodayStats()
                 } catch (e: Exception) {
                     prefs.password = null
-                    status.text = if (e is AuthException) "Sign-in failed: ${e.message}" else (e.message ?: "Couldn't reach Sunsynk")
+                    status.text = if (e is AuthException) "Sign-in failed: ${e.message}" else (e.message ?: "Couldn't reach ${chosen.brand}")
                     status.visibility = View.VISIBLE
                 } finally {
                     button.isEnabled = true
@@ -981,7 +1005,7 @@ class MainActivity : AppCompatActivity() {
                 if (manager.isRequestPinAppWidgetSupported) {
                     manager.requestPinAppWidget(ComponentName(this, kind.provider), null, null)
                 } else {
-                    Toast.makeText(this, "Long-press your home screen, then Widgets → Solar Widget", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "Long-press your home screen, then Widgets → Solar Glance", Toast.LENGTH_LONG).show()
                 }
             }
             list.addView(v)
@@ -1056,7 +1080,7 @@ class MainActivity : AppCompatActivity() {
     private val notifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) {
             pendingSwitch?.isChecked = false
-            Toast.makeText(this, "Allow notifications for Solar Widget to get alerts", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Allow notifications for Solar Glance to get alerts", Toast.LENGTH_LONG).show()
         }
         pendingSwitch = null
     }
@@ -1141,7 +1165,8 @@ class MainActivity : AppCompatActivity() {
         val version = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "" }
         setUpSections()
         findViewById<TextView>(R.id.setAbout).text =
-            "Version $version · Unofficial app, not affiliated with Sunsynk. Your password is stored encrypted on this phone and only sent to Sunsynk."
+            "Version $version · Unofficial app, not affiliated with Sunsynk, Deye, Victron or Growatt. " +
+                "Your password (or access token) is stored encrypted on this phone and only sent to ${prefs.server.brand}."
     }
 
     private fun renderSettings() {
@@ -1169,16 +1194,19 @@ class MainActivity : AppCompatActivity() {
             sw.isEnabled = canGrid
             if (!canGrid) sw.isChecked = false
         }
-        findViewById<TextView>(R.id.aGridNote).visibility = if (canGrid) View.GONE else View.VISIBLE
+        findViewById<TextView>(R.id.aGridNote).apply {
+            visibility = if (canGrid) View.GONE else View.VISIBLE
+            text = "Grid off and grid back alerts aren't available with ${prefs.server.brand}, because it doesn't report grid status."
+        }
         findViewById<Slider>(R.id.aLowLevel).value = prefs.alertLowLevel.toFloat().coerceIn(10f, 60f)
         findViewById<TextView>(R.id.aLowLevelText).text = "${prefs.alertLowLevel}%"
         val battery = findViewById<TextInputEditText>(R.id.setBattery)
         if (!battery.hasFocus()) battery.setText(if (prefs.batteryKwhManual > 0) "%.1f".format(prefs.batteryKwhManual) else "")
         findViewById<TextInputLayout>(R.id.setBatteryLayout).helperText = when {
             prefs.batteryKwhManual > 0 -> "All batteries together, for example 2 × 5.1 = 10.2"
-            prefs.batteryKwhAuto > 0 -> "Blank uses Sunsynk's figure: %.1f kWh".format(prefs.batteryKwhAuto)
-            prefs.server == Server.DEYE -> "Deye Cloud doesn't report battery size; enter yours for time estimates"
-            else -> "Sunsynk didn't report one; enter yours for time estimates"
+            prefs.batteryKwhAuto > 0 -> "Blank uses ${prefs.server.brand}'s figure: %.1f kWh".format(prefs.batteryKwhAuto)
+            prefs.server in setOf(Server.DEYE, Server.VICTRON, Server.GROWATT) -> "${prefs.server.brand} doesn't report battery size; enter yours for time estimates"
+            else -> "${prefs.server.brand} didn't report one; enter yours for time estimates"
         }
         findViewById<Slider>(R.id.setReserve).value = (prefs.batteryReserve / 5 * 5).toFloat().coerceIn(0f, 60f)
         findViewById<TextView>(R.id.setReserveText).text = "${prefs.batteryReserve}%"
@@ -1364,7 +1392,7 @@ class MainActivity : AppCompatActivity() {
         data class Step(val title: String, val sub: String, val done: Boolean, val action: String, val go: () -> Unit)
         val anyAlert = prefs.alertLow || prefs.alertGridOff || prefs.alertGridBack || prefs.alertOffline || prefs.alertSummary
         val steps = listOf(
-            Step("Sign in", "Your Sunsynk or Deye account", signedIn, "Sign in") { showSignIn() },
+            Step("Sign in", "Your inverter's monitoring account", signedIn, "Sign in") { showSignIn() },
             Step("Battery size", if (prefs.batteryKwh > 0) "%.1f kWh".format(prefs.batteryKwh) else "For time-left estimates",
                 prefs.batteryKwh > 0, "Set") { openSection("Battery") },
             Step("Battery stops at", "Your inverter's lowest level", prefs.reserveSet, "Set") { openSection("Battery") },
@@ -1480,7 +1508,7 @@ class MainActivity : AppCompatActivity() {
                     "For example, two 5.1 kWh batteries: 2 × 5.1 = 10.2 kWh.\n\n" +
                     "Enter the full size, not the usable part. If your inverter stops the battery at, say, 25%, set that " +
                     "under \"Battery stops at\" instead, and the time left counts down to that level.\n\n" +
-                    "Leave it blank to use the size Sunsynk reports, if it reports one.")
+                    "Leave it blank to use the size your monitoring service reports, if it reports one.")
                 .setPositiveButton("OK", null).show()
         }
         findViewById<View>(R.id.helpReserve).setOnClickListener {

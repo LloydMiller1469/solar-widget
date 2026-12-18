@@ -24,7 +24,7 @@
         android:layout_marginBottom="8dp"
         android:paddingStart="8dp"
         android:paddingEnd="8dp"
-        android:text="From your Sunsynk account. The widgets show the system you pick here."
+        android:text="From your account. The widgets show the system you pick here."
         android:textAppearance="?attr/textAppearanceBodyMedium"
         android:textColor="?attr/colorOnSurfaceVariant" />
 </LinearLayout>
