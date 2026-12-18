@@ -59,7 +59,8 @@ class Repository(context: Context) {
 
         private fun exampleDay(day: java.time.LocalDate): List<HistSeries> {
             val today = day == java.time.LocalDate.now()
-            val n = if (today) 160 else 288
+            val nowMin = java.time.LocalTime.now().let { it.hour * 60 + it.minute }
+            val n = if (today) (nowMin / 5).coerceIn(12, 288) else 288
             val keys = List(n) { "%s %02d:%02d:00".format(day, it * 5 / 60, it * 5 % 60) }
             val cloud = if (day.dayOfMonth % 2 == 0) 0.82f else 1f
             fun f(g: (Float) -> Float) = FloatArray(n) { g(it * 5 / 60f) }

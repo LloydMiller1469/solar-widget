@@ -105,6 +105,9 @@ class MainActivity : AppCompatActivity() {
             "history" -> showPage(R.id.navHistory)
             "battery" -> { showPage(R.id.navHome); nav.post { openDetail(Part.BATTERY) } }
             "forecast" -> { showPage(R.id.navHome); nav.post { openForecast() } }
+            "signin" -> showSignIn()   // store screenshots only (needs the test-mode flag)
+            "widgets" -> showPage(R.id.navWidgets)
+            "settings" -> showPage(R.id.navSettings)
         }
     }
 
@@ -120,15 +123,28 @@ class MainActivity : AppCompatActivity() {
     /** Release check only (emulator, no account): example readings so every screen has something to draw. */
     private fun seedExampleReadings() {
         val now = System.currentTimeMillis()
-        prefs.snapshot = Snapshot("Example home", 82.0, 3900.0, 390.0, 0.0, 2400.0,
-            charging = true, discharging = false, importing = false, exporting = false, pvTodayKwh = 19.3, fetchedAt = now)
+        // Store screenshots: a tidy, believable late morning, in the app's own green.
+        val store = intent.getBooleanExtra("storeShots", false)
+        val home = if (store) "My home" else "Example home"
+        prefs.snapshot = if (store) Snapshot(home, 72.0, 3900.0, 420.0, 0.0, 3480.0,
+                charging = true, discharging = false, importing = false, exporting = false, pvTodayKwh = 11.6, fetchedAt = now)
+            else Snapshot(home, 82.0, 3900.0, 390.0, 0.0, 2400.0,
+                charging = true, discharging = false, importing = false, exporting = false, pvTodayKwh = 19.3, fetchedAt = now)
+        if (store) {
+            getSharedPreferences("solarwidget", MODE_PRIVATE).edit().putBoolean("brandColours", true).apply()
+            prefs.plantName = home
+            prefs.checklistHidden = true
+            prefs.gridUp = true
+            prefs.batteryReserve = 25
+            prefs.alertLow = true; prefs.alertGridOff = true; prefs.alertGridBack = true
+        }
         prefs.lastReadingAt = now
         Repository.example = true
         prefs.compareYesterday = true
         prefs.batteryKwhManual = 25.6f
         if (intent.getBooleanExtra("smokeOutage", false)) {
             // A grid outage in the evening: on battery, counting down to the 25% cut-off.
-            prefs.snapshot = Snapshot("Example home", 62.0, 0.0, 1300.0, 0.0, -1300.0,
+            prefs.snapshot = Snapshot(home, 62.0, 0.0, 1300.0, 0.0, -1300.0,
                 charging = false, discharging = true, importing = false, exporting = false, pvTodayKwh = 19.3, fetchedAt = now)
             prefs.gridUp = false
             prefs.gridOffSince = now - 95 * 60_000L
@@ -140,9 +156,11 @@ class MainActivity : AppCompatActivity() {
         }
         prefs.avgHomeKw = 0.6f; prefs.maxChargeKw = 5f
         prefs.todayStats = org.json.JSONObject().apply {
-            put("date", LocalDate.now().toString()); put("solar", 19.3); put("home", 7.8); put("sun", 94)
+            if (store) { put("date", LocalDate.now().toString()); put("solar", 11.6); put("home", 3.9); put("sun", 91) }
+            else { put("date", LocalDate.now().toString()); put("solar", 19.3); put("home", 7.8); put("sun", 94) }
         }.toString()
-        val xs = FloatArray(160) { it / 12f + 0.5f }
+        val nowH = java.time.LocalTime.now().let { it.hour + it.minute / 60f }
+        val xs = FloatArray(((nowH - 0.5f) * 12).toInt().coerceIn(12, 280)) { it / 12f + 0.5f }
         val solar = FloatArray(xs.size) { i -> val h = xs[i]; if (h in 6f..19f) (4.3f * kotlin.math.sin((h - 6f) / 13f * Math.PI.toFloat())) else 0f }
         val home = FloatArray(xs.size) { i -> 0.4f + if (i % 37 == 0) 1.6f else 0f }
         todayLines = listOf(
