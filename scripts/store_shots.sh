@@ -8,6 +8,10 @@ mkdir -p store
 adb install -r SolarWidget.apk
 adb wait-for-device
 adb root >/dev/null 2>&1; sleep 3; adb wait-for-device
+# No "isn't responding" pop-ups from a slow first boot; give the launcher time to settle.
+adb shell settings put global hide_error_dialogs 1
+adb shell input keyevent KEYCODE_HOME
+sleep 45
 
 # A fixed, believable time of day (the app's example day follows the clock).
 setTime() { adb shell "settings put global auto_time 0; date $1" >/dev/null; }
@@ -26,6 +30,7 @@ statusBar() {
 
 shot() {
   sleep 2
+  adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1
   adb exec-out screencap -p > "store/$1.png"
   echo "STORE_$1_START"; base64 -w 20000 "store/$1.png"; echo "STORE_$1_END"
 }

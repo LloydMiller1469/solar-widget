@@ -133,6 +133,7 @@ class MainActivity : AppCompatActivity() {
         if (store) {
             getSharedPreferences("solarwidget", MODE_PRIVATE).edit().putBoolean("brandColours", true).apply()
             prefs.plantName = homeName
+            prefs.username = "you@example.com"
             prefs.checklistHidden = true
             prefs.gridUp = true
             prefs.batteryReserve = 25
@@ -275,6 +276,7 @@ class MainActivity : AppCompatActivity() {
 
     /** Shows a card on Home when GitHub has a newer build. */
     private fun checkForUpdate() {
+        if (intent.getBooleanExtra("storeShots", false)) return   // test builds aren't numbered like releases
         lifecycleScope.launch {
             val newer = UpdateCheck.newerBuild(this@MainActivity) ?: return@launch
             findViewById<TextView>(R.id.homeUpdateText).text = "Update available: build $newer"
