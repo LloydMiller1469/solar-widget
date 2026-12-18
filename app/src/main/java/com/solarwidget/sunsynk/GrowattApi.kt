@@ -33,18 +33,18 @@ class GrowattApi(private val device: String = "") : SolarCloud {
             val body = "userName=${enc(username.trim())}&password=${enc(hash(password))}"
             conn.outputStream.use { it.write(body.toByteArray()) }
             val status = conn.responseCode
-            if (status == 429 || status == 403) throw IOException("Growatt is limiting sign-ins; try again in a few minutes")
+            if (status == 429) throw IOException("Growatt is limiting sign-ins; try again in a few minutes")
+            if (status == 403) throw IOException("Growatt refused the connection (HTTP 403). Try again later, or on another network")
             val text = read(conn, status)
             val back = runCatching { JSONObject(text).optJSONObject("back") }.getOrNull()
                 ?: throw IOException("Unexpected reply from Growatt")
             if (!back.optBoolean("success", false)) {
-                val why = when (back.optString("msg")) {
-                    "501" -> "Wrong username or password"
-                    "502" -> "Wrong username or password"
-                    "507" -> "Account locked; try again later"
-                    else -> back.optString("error", back.optString("msg", "")).ifBlank { "Growatt sign-in failed" }
+                when (back.optString("msg")) {
+                    // 507: Growatt's rate limit (it answers HTTP 200 with this code).
+                    "507" -> throw IOException("Growatt is limiting sign-ins; try again in a few minutes")
+                    "501", "502" -> throw AuthException("Wrong username or password")
+                    else -> throw AuthException(back.optString("error", back.optString("msg", "")).ifBlank { "Growatt sign-in failed" })
                 }
-                throw AuthException(why)
             }
             val cookies = conn.headerFields.entries.filter { it.key.equals("Set-Cookie", true) }
                 .flatMap { it.value }.map { it.substringBefore(';') }.filter { it.isNotBlank() }
@@ -281,7 +281,7 @@ class GrowattApi(private val device: String = "") : SolarCloud {
         val conn = URL(base + path).openConnection() as HttpURLConnection
         conn.connectTimeout = 15_000; conn.readTimeout = 25_000
         conn.instanceFollowRedirects = false
-        conn.setRequestProperty("User-Agent", "Dalvik/2.1.0 (Linux; U; Android 14; Solar Glance)")
+        conn.setRequestProperty("User-Agent", agent)
         conn.setRequestProperty("Accept", "application/json")
         if (token != null) conn.setRequestProperty("Cookie", token.substringAfter('|'))
         return conn
@@ -321,6 +321,9 @@ class GrowattApi(private val device: String = "") : SolarCloud {
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
     companion object {
+        /** Like the ShinePhone app's, with a random suffix per install session so users don't share a rate limit. */
+        private val agent = "Dalvik/2.1.0 (Linux; U; Android 14; Solar Glance) - " + (10000..99999).random()
+
         /** Growatt's password hash: MD5 in hex, with a '0' at each even position changed to 'c'. */
         fun hash(password: String): String {
             val hex = MessageDigest.getInstance("MD5").digest(password.toByteArray(Charsets.UTF_8))

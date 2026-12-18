@@ -894,7 +894,10 @@ class MainActivity : AppCompatActivity() {
         server.check(chipFor.getValue(prefs.server))
         region.check(when (prefs.deyeRegion) { DeyeRegion.US -> R.id.regionUs; DeyeRegion.APAC -> R.id.regionApac; else -> R.id.regionEu })
         show(prefs.server)
-        server.setOnCheckedStateChangeListener { _, _ -> show(selectedServer()); status.visibility = View.GONE }
+        server.setOnCheckedStateChangeListener { _, _ ->
+            show(selectedServer()); status.visibility = View.GONE
+            pass.setText("")   // a password for one system is never right for another
+        }
         findViewById<View>(R.id.signDeyeSite).setOnClickListener {
             startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://developer.deyecloud.com/app")))
         }
