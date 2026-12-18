@@ -24,6 +24,13 @@ shot() {
   adb exec-out screencap -p > "big/$1.png"
   echo "BIG_$1_START"; base64 -w 20000 "big/$1.png"; echo "BIG_$1_END"
 }
+# Turn the screen (0 natural, 1 a quarter turn) and wait for it to settle.
+rotate() {
+  adb shell settings put system accelerometer_rotation 0
+  adb shell cmd window user-rotation lock "$1" 2>/dev/null || adb shell wm user-rotation lock "$1" 2>/dev/null || adb shell settings put system user_rotation "$1"
+  sleep 4
+  adb shell dumpsys window displays | grep -m1 -o "mCurrentRotation=[A-Z_0-9]*" || true
+}
 start() {
   adb shell am force-stop $PKG
   adb shell am start -W -n $PKG/.MainActivity --ez smokeTest true --ez storeShots true "$@" >/dev/null
@@ -40,8 +47,7 @@ start --es open widgets; sleep 3; crashed "widgets" && FAIL=1; shot ${KIND}_widg
 
 if [ "$KIND" = phone ]; then
   # A phone turned sideways: every screen in landscape.
-  adb shell settings put system accelerometer_rotation 0
-  adb shell settings put system user_rotation 1; sleep 3
+  rotate 1
   start; crashed "landscape home" && FAIL=1; shot phone_land_home
   adb shell input swipe 1200 800 1200 300 400; sleep 1; shot phone_land_home_lower
   start --es open history; sleep 4; crashed "landscape history" && FAIL=1; shot phone_land_history
@@ -49,13 +55,12 @@ if [ "$KIND" = phone ]; then
   start --es open battery; sleep 3; crashed "landscape battery" && FAIL=1; shot phone_land_battery
   start --es open forecast; sleep 3; crashed "landscape forecast" && FAIL=1; shot phone_land_forecast
   start --es open signin; sleep 2; crashed "landscape sign-in" && FAIL=1; shot phone_land_signin
-  adb shell settings put system user_rotation 0
+  rotate 0
 elif [ "$KIND" = tablet ]; then
   # Upright
-  adb shell settings put system accelerometer_rotation 0
-  adb shell settings put system user_rotation 1; sleep 3
+  rotate 1
   start; crashed "portrait" && FAIL=1; shot tablet_portrait
-  adb shell settings put system user_rotation 0; sleep 2
+  rotate 0
 else
   # Unfolded (above), then folded to the cover screen, then table-top.
   adb emu fold; sleep 5
