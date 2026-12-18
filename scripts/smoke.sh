@@ -46,6 +46,9 @@ PY
   echo "(couldn't find \"$1\" on screen)"; return 1
 }
 
+read W H < <(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1 | tr 'x' ' ')
+X=$((W / 2)); Y1=$((H * 7 / 10)); Y2=$((H * 3 / 10))
+
 # 1. Normal launch (signed out -> sign-in screen)
 adb shell am start -W -n $PKG/.MainActivity
 sleep 8
@@ -53,12 +56,23 @@ crashed "launch" && FAIL=1
 shot signin
 tapText "Victron VRM" && sleep 2 && { crashed "victron sign-in" && FAIL=1; shot SignInVictron; }
 tapText "Growatt" && sleep 2 && { crashed "growatt sign-in" && FAIL=1; shot SignInGrowatt; }
-# Signing in with a made-up Victron token should fail politely, not crash
+# Signing in with made-up details should fail politely, not crash
 tapText "Victron VRM"; sleep 1
+adb shell input swipe $X $Y1 $X $Y2 300; sleep 1
 tapText "id/signPassword" && adb shell input text "not-a-real-token" && adb shell input keyevent KEYCODE_BACK
-tapText "Sign in" ; sleep 8
+sleep 1; tapText "id/signIn"; sleep 10
 crashed "victron bad token" && FAIL=1
+adb shell input swipe $X $Y1 $X $Y2 300; sleep 1
 shot SignInVictronError
+adb shell input swipe $X $Y2 $X $Y1 300; adb shell input swipe $X $Y2 $X $Y1 300; sleep 1
+tapText "Growatt"; sleep 1
+adb shell input swipe $X $Y1 $X $Y2 300; sleep 1
+tapText "id/signEmail" && adb shell input text "solarglance-test" && adb shell input keyevent KEYCODE_BACK
+tapText "id/signPassword" && adb shell input text "wrong-password" && adb shell input keyevent KEYCODE_BACK
+sleep 1; tapText "id/signIn"; sleep 12
+crashed "growatt bad password" && FAIL=1
+adb shell input swipe $X $Y1 $X $Y2 300; sleep 1
+shot SignInGrowattError
 
 # 2. Launch in test mode so the tabs are visible, then tap each one
 adb shell am force-stop $PKG
@@ -90,8 +104,6 @@ PY
 done
 
 # 3. Scroll Home and the Widgets tab to see the lower parts (coordinates from the screen size)
-read W H < <(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1 | tr 'x' ' ')
-X=$((W / 2)); Y1=$((H * 7 / 10)); Y2=$((H * 3 / 10))
 adb shell input swipe $X $Y1 $X $Y2 500
 sleep 2
 shot HomeLower
