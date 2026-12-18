@@ -24,9 +24,9 @@ an optional solar forecast, alerts and a Wear OS watch app.
 
 Already have Solar Widget? Installing this updates it in place; your settings and widgets stay.
 
-### Deye Cloud users
+![The sign-in screen: choose Sunsynk, E-Linter, Deye Cloud, Victron VRM or Growatt](docs/sign-in.png)
 
-<img src="docs/sign-in.png" alt="Signing in with Deye Cloud" width="300" align="right">
+### Deye Cloud users
 
 Deye only lets other apps in through its developer site, so you also need a free **App ID** and
 **App Secret**:
@@ -37,8 +37,6 @@ Deye only lets other apps in through its developer site, so you also need a free
 
 Deye Cloud gives less detail than Sunsynk: grid on/off alerts, battery size and per-string solar
 readings aren't available, and the day chart depends on what Deye Cloud provides for your system.
-
-<br clear="right">
 
 ### Victron users
 
