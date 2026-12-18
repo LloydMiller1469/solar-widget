@@ -131,6 +131,20 @@ included in either.
 
 ![Swipe between days, outage countdown, setup checklist, Customise Home, Settings sections, help, widget settings and large text](docs/more-screens.png)
 
+### Tablets and foldables
+
+On a tablet, or a foldable opened up, the tabs move to a rail down the left edge and Home lays out in two
+columns: battery and Live on the left, the day's chart, totals and forecast on the right. History gets
+bigger charts, Settings shows its sections in a list with the open one beside it, and the battery and
+forecast panels open as dialogs in the middle of the screen. Upright tablets and unfolded foldables pair the
+cards up instead.
+
+Fold the phone and the cover screen carries on with the phone layout, on the same tab. Stand a foldable
+half-open on a table (hinge across the middle) and Home becomes a **table-top** view: the battery and
+today's chart stand up above the hinge, the live numbers and a Refresh button lie flat below.
+
+![Tablet, folded and unfolded foldable, and table-top mode](docs/tablets.png)
+
 **Alerts** (each one optional)
 - Battery low, at a level you choose
 - Grid power off, with an estimate of how long your battery will last (down to your "Battery stops at" level)
@@ -143,7 +157,7 @@ Alerts are checked each time the widgets update, so one can arrive up to one upd
 
 **Good to know**
 - Free, with no ads and no tracking.
-- Needs Android 8 or newer.
+- Needs Android 8 or newer. Works on phones, tablets and foldables.
 - Settings is split into sections (System, Battery, Solar forecast, Widgets, Alerts, Watch, About and updates), each with a one-line summary, so you can see how things are set up at a glance.
 - Works in dark mode and with large text: with the text size turned up, the totals go two to a row and the Live diagram becomes a simple list. Screen readers describe each chart (its high point and latest value).
 
