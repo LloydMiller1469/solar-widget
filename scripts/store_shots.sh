@@ -1,5 +1,6 @@
 #!/bin/bash
 # Play Store screenshots: real screens with example readings on a Pixel-sized emulator (1080 x 2400).
+# Run: push a change to this file (or the workflow), then read the images from the run log or its artifact.
 # Prints each PNG as base64 between STORE_<name>_START / _END, and saves them to store/ for upload.
 set -u
 PKG=com.solarwidget.sunsynk
