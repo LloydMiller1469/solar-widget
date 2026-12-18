@@ -119,7 +119,6 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
                 android:layout_marginBottom="8dp"
-                android:paddingStart="4dp"
                 android:text="Update widgets every"
                 android:textAppearance="?attr/textAppearanceLabelLarge"
                 android:textColor="?attr/colorPrimary" />
@@ -206,7 +205,6 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:paddingStart="4dp"
                     android:text="Battery size"
                     android:textAppearance="?attr/textAppearanceLabelLarge"
                     android:textColor="?attr/colorPrimary" />
@@ -241,7 +239,6 @@
                 android:layout_marginTop="14dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="4dp"
                 android:paddingEnd="4dp">
                 <TextView
                     android:layout_width="0dp"
@@ -275,8 +272,6 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:paddingStart="4dp"
-                android:paddingEnd="4dp"
                 android:text="The lowest level your inverter lets the battery go to (its shutdown or low-battery setting). &quot;Time left&quot; counts down to this level instead of 0%."
                 android:textAppearance="?attr/textAppearanceBodySmall"
                 android:textColor="?attr/colorOnSurfaceVariant" />
@@ -568,7 +563,6 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:paddingStart="4dp"
                 android:text="Only your rough location (to about 1 km) and panel details are sent to the forecast service. Nothing from your Sunsynk or Deye account is shared."
                 android:textAppearance="?attr/textAppearanceBodySmall"
                 android:textColor="?attr/colorOnSurfaceVariant" />
@@ -639,7 +633,6 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                             android:layout_marginBottom="8dp"
-                android:paddingStart="4dp"
                 android:text="Widget colours"
                 android:textAppearance="?attr/textAppearanceLabelLarge"
                 android:textColor="?attr/colorPrimary" />
@@ -1148,7 +1141,6 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:paddingStart="4dp"
                 android:text="Grid off and grid back alerts aren't available with Deye Cloud, because it doesn't report grid status."
                 android:textAppearance="?attr/textAppearanceBodySmall"
                 android:textColor="?attr/colorError"
@@ -1157,7 +1149,6 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:paddingStart="4dp"
                 android:text="Alerts are checked each time the widgets update, so one can arrive up to one update interval after the change."
                 android:textAppearance="?attr/textAppearanceBodySmall"
                 android:textColor="?attr/colorOnSurfaceVariant" />
@@ -1228,16 +1219,12 @@
                 android:id="@+id/setWatchStatus"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:paddingStart="4dp"
-                android:paddingEnd="4dp"
                 android:text="Looking for a watch…"
                 android:textAppearance="?attr/textAppearanceBodyLarge" />
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:paddingStart="4dp"
-                android:paddingEnd="4dp"
                 android:text="The watch app shows your battery and today's forecast as tiles and watch-face complications. It updates whenever this phone gets a new reading. Install SolarWidget-Wear.apk from the GitHub release on the watch."
                 android:textAppearance="?attr/textAppearanceBodySmall"
                 android:textColor="?attr/colorOnSurfaceVariant" />
@@ -1321,7 +1308,6 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="18dp"
-                android:paddingStart="4dp"
                 android:text="Back up settings"
                 android:textAppearance="?attr/textAppearanceLabelLarge"
                 android:textColor="?attr/colorPrimary" />
@@ -1330,39 +1316,28 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:paddingStart="4dp"
-                android:paddingEnd="4dp"
                 android:text="Your settings are saved with your phone's Google backup, so a new phone picks them up. You can also save them to a file. Passwords and keys are never included: you'll sign in again on the new phone."
                 android:textAppearance="?attr/textAppearanceBodySmall"
                 android:textColor="?attr/colorOnSurfaceVariant" />
-            <LinearLayout
+            <!-- One button per row, so long labels or large text never leave them uneven -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/setBackupSave"
+                style="@style/Widget.Material3.Button.OutlinedButton"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:orientation="horizontal">
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/setBackupSave"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_marginEnd="6dp"
-                    android:text="Save to file" />
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/setBackupLoad"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_marginStart="6dp"
-                    android:text="Restore from file" />
-            </LinearLayout>
+                android:text="Save to file" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/setBackupLoad"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Restore from file" />
             <TextView
                 android:id="@+id/setAbout"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="18dp"
-                android:paddingStart="4dp"
                 android:textAppearance="?attr/textAppearanceBodySmall"
                 android:textColor="?attr/colorOnSurfaceVariant" />
         </LinearLayout>
