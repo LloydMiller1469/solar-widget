@@ -1,0 +1,187 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tablets and unfolded foldables (600 dp wide and up): the tabs become a rail down the left edge -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/rootView"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?attr/colorSurface"
+    android:fitsSystemWindows="true"
+    android:orientation="horizontal">
+
+    <LinearLayout
+        android:id="@+id/navBar"
+        android:layout_width="88dp"
+        android:layout_height="match_parent"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingTop="20dp">
+        <FrameLayout
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginBottom="16dp"
+            android:background="@drawable/circle"
+            android:backgroundTint="?attr/colorPrimary">
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_bolt"
+                app:tint="?attr/colorPrimaryContainer" />
+        </FrameLayout>
+        <LinearLayout
+            android:id="@+id/navHome"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:clickable="true"
+            android:contentDescription="Home"
+            android:focusable="true"
+            android:gravity="center_horizontal"
+            android:minHeight="56dp"
+            android:orientation="vertical">
+            <FrameLayout
+                android:id="@+id/navHomePill"
+                android:layout_width="56dp"
+                android:layout_height="32dp"
+                android:background="@drawable/pill"
+                android:backgroundTint="@android:color/transparent">
+                <ImageView
+                    android:id="@+id/navHomeIcon"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_nav_home" />
+            </FrameLayout>
+            <TextView
+                android:id="@+id/navHomeLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:importantForAccessibility="no"
+                android:maxLines="1"
+                android:text="Home"
+                android:textSize="12sp" />
+        </LinearLayout>
+        <LinearLayout
+            android:id="@+id/navHistory"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:clickable="true"
+            android:contentDescription="History"
+            android:focusable="true"
+            android:gravity="center_horizontal"
+            android:minHeight="56dp"
+            android:orientation="vertical">
+            <FrameLayout
+                android:id="@+id/navHistoryPill"
+                android:layout_width="56dp"
+                android:layout_height="32dp"
+                android:background="@drawable/pill"
+                android:backgroundTint="@android:color/transparent">
+                <ImageView
+                    android:id="@+id/navHistoryIcon"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_nav_history" />
+            </FrameLayout>
+            <TextView
+                android:id="@+id/navHistoryLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:importantForAccessibility="no"
+                android:maxLines="1"
+                android:text="History"
+                android:textSize="12sp" />
+        </LinearLayout>
+        <LinearLayout
+            android:id="@+id/navWidgets"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:clickable="true"
+            android:contentDescription="Widgets"
+            android:focusable="true"
+            android:gravity="center_horizontal"
+            android:minHeight="56dp"
+            android:orientation="vertical">
+            <FrameLayout
+                android:id="@+id/navWidgetsPill"
+                android:layout_width="56dp"
+                android:layout_height="32dp"
+                android:background="@drawable/pill"
+                android:backgroundTint="@android:color/transparent">
+                <ImageView
+                    android:id="@+id/navWidgetsIcon"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_nav_widgets" />
+            </FrameLayout>
+            <TextView
+                android:id="@+id/navWidgetsLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:importantForAccessibility="no"
+                android:maxLines="1"
+                android:text="Widgets"
+                android:textSize="12sp" />
+        </LinearLayout>
+        <LinearLayout
+            android:id="@+id/navSettings"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:clickable="true"
+            android:contentDescription="Settings"
+            android:focusable="true"
+            android:gravity="center_horizontal"
+            android:minHeight="56dp"
+            android:orientation="vertical">
+            <FrameLayout
+                android:id="@+id/navSettingsPill"
+                android:layout_width="56dp"
+                android:layout_height="32dp"
+                android:background="@drawable/pill"
+                android:backgroundTint="@android:color/transparent">
+                <ImageView
+                    android:id="@+id/navSettingsIcon"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_nav_settings" />
+            </FrameLayout>
+            <TextView
+                android:id="@+id/navSettingsLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:importantForAccessibility="no"
+                android:maxLines="1"
+                android:text="Settings"
+                android:textSize="12sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <FrameLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1">
+
+        <include android:id="@+id/pageHome" layout="@layout/page_home" />
+        <include android:id="@+id/pageHistory" layout="@layout/page_history" android:visibility="gone" />
+        <include android:id="@+id/pageWidgets" layout="@layout/page_widgets" android:visibility="gone" />
+        <include android:id="@+id/pageSettings" layout="@layout/page_settings" android:visibility="gone" />
+        <include android:id="@+id/pageSignIn" layout="@layout/page_signin" android:visibility="gone" />
+        <include android:id="@+id/tabletop" layout="@layout/view_tabletop" android:visibility="gone" />
+    </FrameLayout>
+</LinearLayout>

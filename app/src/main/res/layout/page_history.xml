@@ -124,7 +124,7 @@
                     android:visibility="gone" />
                 <FrameLayout
                     android:layout_width="match_parent"
-                    android:layout_height="230dp"
+                    android:layout_height="@dimen/hist_chart"
                     android:layout_marginTop="4dp">
                     <com.solarwidget.sunsynk.LineChartView
                         android:id="@+id/histLine"
@@ -179,7 +179,7 @@
                 <com.solarwidget.sunsynk.LineChartView
                     android:id="@+id/histSoc"
                     android:layout_width="match_parent"
-                    android:layout_height="110dp"
+                    android:layout_height="@dimen/hist_soc_chart"
                     android:layout_marginTop="6dp" />
                 <TextView
                     android:id="@+id/histSocEst"

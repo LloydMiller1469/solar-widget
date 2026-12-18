@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="home_today_chart">190dp</dimen>
+    <dimen name="hist_chart">320dp</dimen>
+    <dimen name="hist_soc_chart">160dp</dimen>
+</resources>

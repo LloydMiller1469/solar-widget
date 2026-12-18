@@ -57,6 +57,7 @@ dependencies {
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("androidx.window:window:1.3.0")   // foldables: where the hinge is, and table-top posture
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     // Sends readings to the Solar Widget watch app (Wear OS)
     implementation("com.google.android.gms:play-services-wearable:18.2.0")

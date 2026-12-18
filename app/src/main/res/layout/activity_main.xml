@@ -18,6 +18,7 @@
         <include android:id="@+id/pageWidgets" layout="@layout/page_widgets" android:visibility="gone" />
         <include android:id="@+id/pageSettings" layout="@layout/page_settings" android:visibility="gone" />
         <include android:id="@+id/pageSignIn" layout="@layout/page_signin" android:visibility="gone" />
+        <include android:id="@+id/tabletop" layout="@layout/view_tabletop" android:visibility="gone" />
     </FrameLayout>
 
     <!-- Floating tab bar: the open tab expands into a filled pill with its name -->

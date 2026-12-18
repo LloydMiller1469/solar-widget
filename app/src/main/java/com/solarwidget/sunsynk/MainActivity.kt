@@ -14,6 +14,8 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.ImageView
+import android.view.ViewGroup
+import androidx.lifecycle.repeatOnLifecycle
 import android.widget.LinearLayout
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -73,7 +75,12 @@ class MainActivity : AppCompatActivity() {
         // "smokeTest" lets the release check open every tab on an emulator without an account.
         val smokeTest = intent.getBooleanExtra("smokeTest", false)
         if (smokeTest && !prefs.isSignedIn) seedExampleReadings()
-        if (prefs.isSignedIn || smokeTest) showPage(R.id.navHome) else showSignIn()
+        // Unfolding or rotating recreates the screen: come back to the same tab.
+        val savedTab = savedInstanceState?.getInt("tab", 0)?.takeIf { it in pages.keys }
+        if (prefs.isSignedIn || smokeTest) showPage(savedTab ?: R.id.navHome) else showSignIn()
+        fitWideScreens()
+        forceTabletop = intent.getBooleanExtra("tabletop", false)
+        watchFold()
         checkForUpdate()
         handleOpen(intent)
         if (restored) Toast.makeText(this, "Settings restored from your backup. Sign in to carry on.", Toast.LENGTH_LONG).show()
@@ -82,6 +89,11 @@ class MainActivity : AppCompatActivity() {
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
         if (::history.isInitialized && pages[R.id.navHistory]?.visibility == View.VISIBLE) history.onTouch(ev)
         return super.dispatchTouchEvent(ev)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (currentTab != 0) outState.putInt("tab", currentTab)
     }
 
     override fun onPause() {
@@ -196,6 +208,7 @@ class MainActivity : AppCompatActivity() {
         nav.visibility = View.VISIBLE
         pages.forEach { (k, v) -> v.visibility = if (k == id) View.VISIBLE else View.GONE }
         styleBar(id)
+        if (tabletopOn) setTabletop(true) else findViewById<View>(R.id.tabletop)?.visibility = View.GONE
         when (id) {
             R.id.navHistory -> history.onShow()
             R.id.navSettings -> renderSettings()
@@ -209,6 +222,7 @@ class MainActivity : AppCompatActivity() {
             TransitionManager.beginDelayedTransition(nav, AutoTransition().setDuration(180))
         }
         currentTab = id
+        if (isRail) { styleRail(id); return }
         val primary = MaterialColors.getColor(nav, androidx.appcompat.R.attr.colorPrimary)
         val onPrimary = MaterialColors.getColor(nav, com.google.android.material.R.attr.colorOnPrimary)
         val muted = MaterialColors.getColor(nav, com.google.android.material.R.attr.colorOnSurfaceVariant)
@@ -229,6 +243,138 @@ class MainActivity : AppCompatActivity() {
             val label = findViewById<TextView>(parts.second)
             label.setTextColor(onPrimary)
             label.visibility = if (on) View.VISIBLE else View.GONE
+        }
+    }
+
+    // ---------------- Tablets and foldables ----------------
+
+    /** Window width in dp: phones under 600, unfolded foldables and small tablets 600–839, big tablets 840+. */
+    private val screenW get() = resources.configuration.screenWidthDp
+    private val isRail get() = screenW >= 600
+    private val dp get() = resources.displayMetrics.density
+
+    /** The side rail: the open tab's icon sits in a tinted pill; every tab keeps its name. */
+    private fun styleRail(id: Int) {
+        val sc = MaterialColors.getColor(nav, com.google.android.material.R.attr.colorSecondaryContainer)
+        val osc = MaterialColors.getColor(nav, com.google.android.material.R.attr.colorOnSecondaryContainer)
+        val on = MaterialColors.getColor(nav, com.google.android.material.R.attr.colorOnSurface)
+        val muted = MaterialColors.getColor(nav, com.google.android.material.R.attr.colorOnSurfaceVariant)
+        listOf(Triple(R.id.navHome, R.id.navHomePill, R.id.navHomeIcon) to R.id.navHomeLabel,
+            Triple(R.id.navHistory, R.id.navHistoryPill, R.id.navHistoryIcon) to R.id.navHistoryLabel,
+            Triple(R.id.navWidgets, R.id.navWidgetsPill, R.id.navWidgetsIcon) to R.id.navWidgetsLabel,
+            Triple(R.id.navSettings, R.id.navSettingsPill, R.id.navSettingsIcon) to R.id.navSettingsLabel
+        ).forEach { (ids, labelId) ->
+            val sel = ids.first == id
+            findViewById<View>(ids.first).isSelected = sel
+            findViewById<View>(ids.second).backgroundTintList = ColorStateList.valueOf(if (sel) sc else Color.TRANSPARENT)
+            findViewById<ImageView>(ids.third).imageTintList = ColorStateList.valueOf(if (sel) osc else muted)
+            findViewById<TextView>(labelId).apply {
+                setTextColor(if (sel) on else muted)
+                setTypeface(null, if (sel) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+            }
+        }
+    }
+
+    /** Keeps single-column pages (sign-in, Widgets, Settings on a mid-size screen) at a readable width. */
+    private fun fitWideScreens() {
+        if (!isRail) return
+        fun cap(scrollId: Int, maxDp: Int) {
+            val scroll = findViewById<ViewGroup>(scrollId) ?: return
+            val child = scroll.getChildAt(0) ?: return
+            val baseStart = child.paddingStart; val baseEnd = child.paddingEnd
+            scroll.addOnLayoutChangeListener { _, l, _, r, _, _, _, _, _ ->
+                val extra = (((r - l) - maxDp * dp) / 2).toInt().coerceAtLeast(0)
+                if (child.paddingStart != baseStart + extra) child.post {
+                    child.setPaddingRelative(baseStart + extra, child.paddingTop, baseEnd + extra, child.paddingBottom)
+                }
+            }
+        }
+        cap(R.id.pageSignIn, 560)
+        cap(R.id.pageWidgets, 760)
+        if (screenW < 840) cap(R.id.pageSettings, 720)
+    }
+
+    /** Bottom sheet on a phone; on a wide screen, a dialog in the middle sized to its content. */
+    private fun panel(v: View): android.app.Dialog {
+        if (!isRail) {
+            val d = BottomSheetDialog(this)
+            d.setContentView(v)
+            d.behavior.skipCollapsed = true
+            d.behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+            return d
+        }
+        fun hideHandles(g: View) {
+            if (g is com.google.android.material.bottomsheet.BottomSheetDragHandleView) g.visibility = View.GONE
+            if (g is ViewGroup) for (i in 0 until g.childCount) hideHandles(g.getChildAt(i))
+        }
+        hideHandles(v)
+        if (v.paddingTop < (12 * dp).toInt()) v.setPadding(v.paddingLeft, (20 * dp).toInt(), v.paddingRight, v.paddingBottom)
+        val content = if (v is androidx.core.widget.NestedScrollView || v is android.widget.ScrollView) v
+            else androidx.core.widget.NestedScrollView(this).apply { addView(v) }
+        val d = MaterialAlertDialogBuilder(this).setView(content).create()
+        d.setOnShowListener {
+            d.window?.setLayout((minOf(640, screenW - 48) * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        return d
+    }
+
+    // Table-top: a foldable stood half-open with the hinge across the middle.
+    private var tabletopOn = false
+    private var forceTabletop = false
+    private var hinge: android.graphics.Rect? = null
+
+    private fun watchFold() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                androidx.window.layout.WindowInfoTracker.getOrCreate(this@MainActivity)
+                    .windowLayoutInfo(this@MainActivity).collect { info ->
+                        val fold = info.displayFeatures.filterIsInstance<androidx.window.layout.FoldingFeature>().firstOrNull()
+                        hinge = fold?.bounds
+                        val tt = fold != null && fold.state == androidx.window.layout.FoldingFeature.State.HALF_OPENED &&
+                            fold.orientation == androidx.window.layout.FoldingFeature.Orientation.HORIZONTAL
+                        setTabletop(tt || forceTabletop)
+                    }
+            }
+        }
+        if (forceTabletop) setTabletop(true)
+    }
+
+    private fun setTabletop(on: Boolean) {
+        tabletopOn = on
+        val v = findViewById<View>(R.id.tabletop) ?: return
+        val show = on && currentTab == R.id.navHome && signIn.visibility != View.VISIBLE
+        v.visibility = if (show) View.VISIBLE else View.GONE
+        if (show) renderTabletop()
+    }
+
+    /** Battery and today's chart above the hinge, live numbers below it. */
+    private fun renderTabletop() {
+        val v = findViewById<View>(R.id.tabletop) ?: return
+        if (v.visibility != View.VISIBLE) return
+        val s = prefs.snapshot ?: return
+        v.findViewById<TextView>(R.id.ttSoc).text = s.socText
+        v.findViewById<TextView>(R.id.ttEst).text =
+            Insights.cardEstimate(s, prefs.batteryKwh, ChargeForecast.plan(prefs, s), prefs.batteryReserve) ?: s.batteryStatus
+        v.findViewById<TextView>(R.id.ttSolar).text = Snapshot.power(s.pvW)
+        v.findViewById<TextView>(R.id.ttHome).text = Snapshot.power(s.loadW)
+        v.findViewById<TextView>(R.id.ttGrid).text = if (prefs.gridUp == false) "Off" else Snapshot.power(s.gridW)
+        v.findViewById<TextView>(R.id.ttToday).text = s.pvTodayKwh?.let { "%.1f kWh".format(it) } ?: "–"
+        v.findViewById<LineChartView>(R.id.ttChart).apply { unit = "kW"; showNow = true; setLines(todayLines + listOfNotNull(forecastRestOfToday())) }
+        val f = Forecasts.cached(prefs)
+        val tomorrow = LocalDate.now().plusDays(1)
+        v.findViewById<TextView>(R.id.ttTomorrow).text = if (f != null && f.has(tomorrow)) {
+            val t = f.kwh(tomorrow); val today = f.kwh(LocalDate.now())
+            val diff = if (today > 0) ((t / today - 1) * 100).toInt() else 0
+            "Tomorrow: %.0f kWh".format(t) + when { diff < -2 -> ", ${-diff}% less than today"; diff > 2 -> ", $diff% more than today"; else -> ", about the same" }
+        } else "Updated ${java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(s.fetchedAt))}"
+        v.findViewById<View>(R.id.ttRefresh).setOnClickListener { refreshHome() }
+        // Split the screen at the hinge when we know where it is.
+        val b = hinge
+        val top = v.findViewById<LinearLayout>(R.id.ttTop)
+        if (b != null) v.post {
+            val loc = IntArray(2); v.getLocationInWindow(loc)
+            val h = (b.top - loc[1]).coerceIn((160 * dp).toInt(), v.height - (140 * dp).toInt())
+            top.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, h)
         }
     }
 
@@ -305,6 +451,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderHome() {
         renderChecklist()
+        if (tabletopOn) renderTabletop()
         val snap = prefs.snapshot
         findViewById<TextView>(R.id.homeTitle).text = prefs.plantName.ifBlank { "My home" }
         findViewById<TextView>(R.id.homeUpdated).text = if (snap != null) "Updated ${time(snap.fetchedAt)}" else ""
@@ -494,11 +641,8 @@ class MainActivity : AppCompatActivity() {
     private fun openForecast() {
         val f = Forecasts.cached(prefs)
         if (f == null) { showPage(R.id.navSettings); return }
-        val dialog = BottomSheetDialog(this)
         val v = LayoutInflater.from(this).inflate(R.layout.sheet_forecast, null)
-        dialog.setContentView(v)
-        dialog.behavior.skipCollapsed = true
-        dialog.behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+        val dialog = panel(v)
         v.findViewById<View>(R.id.fcsClose).setOnClickListener { dialog.dismiss() }
         val chart = v.findViewById<LineChartView>(R.id.fcsChart).apply { unit = "kW" }
         val days = f.days().filter { f.has(it) }
@@ -667,11 +811,8 @@ class MainActivity : AppCompatActivity() {
 
     /** Bottom sheet with more about solar, battery, grid or home. */
     private fun openDetail(part: Part) {
-        val dialog = BottomSheetDialog(this)
         val v = LayoutInflater.from(this).inflate(R.layout.sheet_detail, null)
-        dialog.setContentView(v)
-        dialog.behavior.skipCollapsed = true
-        dialog.behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+        val dialog = panel(v)
         v.findViewById<View>(R.id.detClose).setOnClickListener { dialog.dismiss() }
 
         val (icon, bgAttr, fgAttr) = when (part) {
@@ -837,10 +978,9 @@ class MainActivity : AppCompatActivity() {
 
     /** Bottom sheet listing the systems on the account. */
     private fun openPicker() {
-        val dialog = BottomSheetDialog(this)
         val sheet = LayoutInflater.from(this).inflate(R.layout.sheet_systems, null) as LinearLayout
         val hint = sheet.findViewById<TextView>(R.id.sheetHint)
-        dialog.setContentView(sheet)
+        val dialog = panel(sheet)
         dialog.show()
         hint.text = "Loading your systems…"
         lifecycleScope.launch {
@@ -1249,6 +1389,7 @@ class MainActivity : AppCompatActivity() {
         "forecast" to ("Solar forecast" to "Today and tomorrow")
     )
     private val homeSlots = HashMap<String, LinearLayout>()
+    private val homeRows = ArrayList<LinearLayout>()
 
     /** Puts the Home cards in the saved order and hides the ones switched off. */
     private fun arrangeHome() {
@@ -1269,12 +1410,43 @@ class MainActivity : AppCompatActivity() {
         }
         val order = (prefs.homeOrder.filter { it in homeCards } + homeCards.keys).distinct()
         val hidden = prefs.homeHidden
-        val first = homeSlots.values.minOf { column.indexOfChild(it) }
-        homeSlots.values.forEach { column.removeView(it) }
-        order.forEachIndexed { i, key ->
-            val slot = homeSlots.getValue(key)
-            column.addView(slot, first + i)
-            slot.visibility = if (key in hidden) View.GONE else View.VISIBLE
+        // Take every card (and any earlier column layout) out, then put them back for this screen width.
+        homeSlots.values.forEach { (it.parent as? ViewGroup)?.removeView(it) }
+        homeRows.forEach { (it.parent as? ViewGroup)?.removeView(it) }
+        homeRows.clear()
+        homeSlots.values.forEach { it.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT) }
+        order.forEach { homeSlots.getValue(it).visibility = if (it in hidden) View.GONE else View.VISIBLE }
+        var at = column.indexOfChild(findViewById(R.id.homeChecklist)) + 1
+        fun row(): LinearLayout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false }.also { homeRows.add(it) }
+        fun weighted(v: View, w: Float, start: Int = 0) = v.apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, w).apply { marginStart = start }
+        }
+        when {
+            screenW >= 840 -> {
+                // Big tablet: battery and Live on the left, the day and the forecast on the right.
+                val r = row()
+                val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                val right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                order.forEach { k -> (if (k == "battery" || k == "live") left else right).addView(homeSlots.getValue(k)) }
+                r.addView(weighted(left, 4f)); r.addView(weighted(right, 6f, (18 * dp).toInt()))
+                column.addView(r, at, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            }
+            screenW >= 600 -> {
+                // Unfolded foldable or small tablet: battery and Live side by side, the rest full width.
+                val pair = order.filter { (it == "battery" || it == "live") && it !in hidden }
+                var paired = false
+                for (k in order) {
+                    if (k in pair && pair.size == 2) {
+                        if (paired) continue
+                        val r = row()
+                        r.addView(weighted(homeSlots.getValue(pair[0]), 1f))
+                        r.addView(weighted(homeSlots.getValue(pair[1]), 1f, (14 * dp).toInt()))
+                        column.addView(r, at++, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                        paired = true
+                    } else column.addView(homeSlots.getValue(k), at++)
+                }
+            }
+            else -> order.forEach { column.addView(homeSlots.getValue(it), at++) }
         }
         val compact = prefs.liveCompact || largeText
         flow.visibility = if (compact) View.GONE else View.VISIBLE
@@ -1283,11 +1455,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openCustomise() {
-        val dialog = BottomSheetDialog(this)
         val v = LayoutInflater.from(this).inflate(R.layout.sheet_customise, null)
-        dialog.setContentView(v)
-        dialog.behavior.skipCollapsed = true
-        dialog.behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+        val dialog = panel(v)
         val order = (prefs.homeOrder.filter { it in homeCards } + homeCards.keys).distinct().toMutableList()
         val hidden = prefs.homeHidden.toMutableSet()
         fun save() { prefs.homeOrder = order; prefs.homeHidden = hidden; arrangeHome() }
@@ -1563,11 +1732,64 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.setWatchHow).setOnClickListener {
             startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/LloydMiller1469/solar-widget#wear-os-watch")))
         }
+        if (screenW >= 840) twoPaneSettings()
+    }
+
+    private val sectionTitles = mapOf("System" to "System", "Battery" to "Battery", "Forecast" to "Solar forecast", "Widgets" to "Widgets",
+        "Alerts" to "Alerts", "Watch" to "Watch", "About" to "About and updates")
+    private var twoPane = false
+
+    /** Big screens: the sections in a list on the left, the open one on the right. */
+    private fun twoPaneSettings() {
+        val column = secView("System").parent as LinearLayout
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false }
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val pane = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPaddingRelative((28 * dp).toInt(), (6 * dp).toInt(), 0, 0) }
+        val paneTitle = TextView(this).apply {
+            setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_HeadlineSmall)
+            setPadding(0, 0, 0, (10 * dp).toInt())
+        }
+        pane.addView(paneTitle)
+        val at = column.indexOfChild(secView("System"))
+        val sc = MaterialColors.getColor(column, com.google.android.material.R.attr.colorSecondaryContainer)
+        for (key in sectionKeys) {
+            val head = secView(key); val body = secView(key, "Body")
+            val divider = column.getChildAt(column.indexOfChild(body) + 1)
+            if (divider != null && divider !is LinearLayout) column.removeView(divider)
+            column.removeView(head); column.removeView(body)
+            secView(key, "Chev").visibility = View.GONE
+            head.background = androidx.core.content.ContextCompat.getDrawable(this, R.drawable.pill)?.mutate()
+            head.foreground = androidx.core.content.ContextCompat.getDrawable(this,
+                android.util.TypedValue().also { theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true) }.resourceId)
+            (head.layoutParams as? ViewGroup.MarginLayoutParams)?.bottomMargin = (2 * dp).toInt()
+            list.addView(head)
+            body.visibility = View.GONE
+            pane.addView(body)
+        }
+        row.addView(list, LinearLayout.LayoutParams((360 * dp).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT))
+        // A thin line between the panes.
+        row.addView(View(this).apply { setBackgroundColor(MaterialColors.getColor(column, com.google.android.material.R.attr.colorOutlineVariant)) },
+            LinearLayout.LayoutParams((1 * dp).toInt(), LinearLayout.LayoutParams.MATCH_PARENT).apply { marginStart = (12 * dp).toInt() })
+        row.addView(pane, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        column.addView(row, at)
+        twoPane = true
+        fun select(key: String) {
+            for (k in sectionKeys) {
+                secView(k).backgroundTintList = ColorStateList.valueOf(if (k == key) sc else Color.TRANSPARENT)
+                secView(k, "Body").visibility = if (k == key) View.VISIBLE else View.GONE
+                androidx.core.view.ViewCompat.setStateDescription(secView(k), if (k == key) "selected" else "")
+            }
+            paneTitle.text = sectionTitles[key]
+            if (key == "Watch") findWatch()
+        }
+        for (key in sectionKeys) secView(key).setOnClickListener { select(key) }
+        select("System")
     }
 
     /** Opens one section, for shortcuts from the setup checklist. */
     private fun openSection(key: String) {
         showPage(R.id.navSettings)
+        if (twoPane) { secView(key).performClick(); return }
         val body = secView(key, "Body")
         if (body.visibility != View.VISIBLE) secView(key).performClick()
         secView(key).post { (pages.getValue(R.id.navSettings) as? androidx.core.widget.NestedScrollView)?.smoothScrollTo(0, secView(key).top) }

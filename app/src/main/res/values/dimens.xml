@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Chart heights; taller on tablets and unfolded foldables (values-w600dp, values-w840dp) -->
+    <dimen name="home_today_chart">100dp</dimen>
+    <dimen name="hist_chart">230dp</dimen>
+    <dimen name="hist_soc_chart">110dp</dimen>
+</resources>
