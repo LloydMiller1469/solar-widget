@@ -329,9 +329,9 @@ class MainActivity : AppCompatActivity() {
                 androidx.window.layout.WindowInfoTracker.getOrCreate(this@MainActivity)
                     .windowLayoutInfo(this@MainActivity).collect { info ->
                         val fold = info.displayFeatures.filterIsInstance<androidx.window.layout.FoldingFeature>().firstOrNull()
-                        hinge = fold?.bounds
                         val tt = fold != null && fold.state == androidx.window.layout.FoldingFeature.State.HALF_OPENED &&
                             fold.orientation == androidx.window.layout.FoldingFeature.Orientation.HORIZONTAL
+                        hinge = if (tt) fold?.bounds else null   // only a hinge across the screen splits it
                         setTabletop(tt || forceTabletop)
                     }
             }
