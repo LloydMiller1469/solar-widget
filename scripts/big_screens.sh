@@ -1,5 +1,6 @@
 #!/bin/bash
 # Tablet and foldable check: real screens with example readings. Usage: big_screens.sh tablet|fold
+# (big-screen run)
 # Prints each PNG as base64 between BIG_<name>_START / _END, and saves them to big/.
 set -u
 KIND=${1:-tablet}
