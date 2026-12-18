@@ -38,7 +38,19 @@ start --es open battery; sleep 3; crashed "battery panel" && FAIL=1; shot ${KIND
 start --es open forecast; sleep 3; crashed "forecast panel" && FAIL=1; shot ${KIND}_forecast
 start --es open widgets; sleep 3; crashed "widgets" && FAIL=1; shot ${KIND}_widgets
 
-if [ "$KIND" = tablet ]; then
+if [ "$KIND" = phone ]; then
+  # A phone turned sideways: every screen in landscape.
+  adb shell settings put system accelerometer_rotation 0
+  adb shell settings put system user_rotation 1; sleep 3
+  start; crashed "landscape home" && FAIL=1; shot phone_land_home
+  adb shell input swipe 1200 800 1200 300 400; sleep 1; shot phone_land_home_lower
+  start --es open history; sleep 4; crashed "landscape history" && FAIL=1; shot phone_land_history
+  start --es open settings; sleep 2; crashed "landscape settings" && FAIL=1; shot phone_land_settings
+  start --es open battery; sleep 3; crashed "landscape battery" && FAIL=1; shot phone_land_battery
+  start --es open forecast; sleep 3; crashed "landscape forecast" && FAIL=1; shot phone_land_forecast
+  start --es open signin; sleep 2; crashed "landscape sign-in" && FAIL=1; shot phone_land_signin
+  adb shell settings put system user_rotation 0
+elif [ "$KIND" = tablet ]; then
   # Upright
   adb shell settings put system accelerometer_rotation 0
   adb shell settings put system user_rotation 1; sleep 3
