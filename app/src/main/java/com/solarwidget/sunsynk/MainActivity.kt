@@ -125,14 +125,14 @@ class MainActivity : AppCompatActivity() {
         val now = System.currentTimeMillis()
         // Store screenshots: a tidy, believable late morning, in the app's own green.
         val store = intent.getBooleanExtra("storeShots", false)
-        val home = if (store) "My home" else "Example home"
-        prefs.snapshot = if (store) Snapshot(home, 72.0, 3900.0, 420.0, 0.0, 3480.0,
+        val homeName = if (store) "My home" else "Example home"
+        prefs.snapshot = if (store) Snapshot(homeName, 72.0, 3900.0, 420.0, 0.0, 3480.0,
                 charging = true, discharging = false, importing = false, exporting = false, pvTodayKwh = 11.6, fetchedAt = now)
-            else Snapshot(home, 82.0, 3900.0, 390.0, 0.0, 2400.0,
+            else Snapshot(homeName, 82.0, 3900.0, 390.0, 0.0, 2400.0,
                 charging = true, discharging = false, importing = false, exporting = false, pvTodayKwh = 19.3, fetchedAt = now)
         if (store) {
             getSharedPreferences("solarwidget", MODE_PRIVATE).edit().putBoolean("brandColours", true).apply()
-            prefs.plantName = home
+            prefs.plantName = homeName
             prefs.checklistHidden = true
             prefs.gridUp = true
             prefs.batteryReserve = 25
@@ -144,7 +144,7 @@ class MainActivity : AppCompatActivity() {
         prefs.batteryKwhManual = 25.6f
         if (intent.getBooleanExtra("smokeOutage", false)) {
             // A grid outage in the evening: on battery, counting down to the 25% cut-off.
-            prefs.snapshot = Snapshot(home, 62.0, 0.0, 1300.0, 0.0, -1300.0,
+            prefs.snapshot = Snapshot(homeName, 62.0, 0.0, 1300.0, 0.0, -1300.0,
                 charging = false, discharging = true, importing = false, exporting = false, pvTodayKwh = 19.3, fetchedAt = now)
             prefs.gridUp = false
             prefs.gridOffSince = now - 95 * 60_000L
