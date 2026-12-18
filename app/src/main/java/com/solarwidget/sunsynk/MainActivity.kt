@@ -1754,10 +1754,10 @@ class MainActivity : AppCompatActivity() {
         val sc = MaterialColors.getColor(column, com.google.android.material.R.attr.colorSecondaryContainer)
         for (key in sectionKeys) {
             val head = secView(key); val body = secView(key, "Body")
+            secView(key, "Chev").visibility = View.GONE        // (look it up while it's still on screen)
             val divider = column.getChildAt(column.indexOfChild(body) + 1)
             if (divider != null && divider !is LinearLayout) column.removeView(divider)
             column.removeView(head); column.removeView(body)
-            secView(key, "Chev").visibility = View.GONE
             head.background = androidx.core.content.ContextCompat.getDrawable(this, R.drawable.pill)?.mutate()
             head.foreground = androidx.core.content.ContextCompat.getDrawable(this,
                 android.util.TypedValue().also { theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true) }.resourceId)
