@@ -28,9 +28,9 @@ statusBar() {
   demo notifications -e visible false
 }
 
-shot() {
+shot() {  # shot name [keep]   ("keep" leaves the notification shade open)
   sleep 2
-  adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1
+  [ "${2:-}" = keep ] || adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1
   adb exec-out screencap -p > "store/$1.png"
   echo "STORE_$1_START"; base64 -w 20000 "store/$1.png"; echo "STORE_$1_END"
 }
@@ -69,7 +69,7 @@ start --ez smokeOutage true
 demo notifications -e visible true
 shot outage_home
 adb shell cmd statusbar expand-notifications; sleep 3
-shot outage
+shot outage keep
 adb shell cmd statusbar collapse
 
 demo exit

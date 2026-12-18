@@ -57,21 +57,46 @@ class Repository(context: Context) {
         /** Release check only (emulator, no account): History draws made-up days instead of asking the server. */
         @Volatile var example = false
 
+        /** Example solar in kW at hour h: a clear-sky curve peaking about 4.3 kW. */
+        fun exampleSolar(h: Float): Float = if (h in 6f..19f) 4.3f * kotlin.math.sin((h - 6f) / 13f * Math.PI.toFloat()) else 0f
+
+        /** Example home use in kW: a low base, breakfast, a kettle now and then, and dinner. */
+        fun exampleHome(h: Float): Float {
+            fun bump(at: Float, width: Float, kw: Float) = kw * kotlin.math.exp(-((h - at) / width).let { it * it })
+            return 0.36f + bump(7.1f, 0.5f, 0.9f) + bump(10.4f, 0.08f, 1.6f) + bump(13.1f, 0.25f, 0.7f) +
+                bump(16.2f, 0.08f, 1.5f) + bump(18.6f, 0.9f, 1.1f) + bump(21f, 0.6f, 0.3f)
+        }
+
+        /** Example battery level (%) at hour h, matching 72% at 11:30 and full about 13:50. */
+        fun exampleSoc(h: Float): Float = when {
+            h < 6.5f -> 45f - 1.6f * h
+            h < 9f -> 34.6f + 4.2f * (h - 6.5f)
+            h < 11.5f -> 45.1f + 10.8f * (h - 9f)
+            h < 13.83f -> (72f + 12f * (h - 11.5f)).coerceAtMost(100f)
+            h < 17f -> 100f
+            else -> 100f - 3.6f * (h - 17f)
+        }
+
         private fun exampleDay(day: java.time.LocalDate): List<HistSeries> {
             val today = day == java.time.LocalDate.now()
             val nowMin = java.time.LocalTime.now().let { it.hour * 60 + it.minute }
             val n = if (today) (nowMin / 5).coerceIn(12, 288) else 288
             val keys = List(n) { "%s %02d:%02d:00".format(day, it * 5 / 60, it * 5 % 60) }
-            val cloud = if (day.dayOfMonth % 2 == 0) 0.82f else 1f
+            val cloud = if (day.dayOfMonth % 2 == 0) 0.84f else 1f
             fun f(g: (Float) -> Float) = FloatArray(n) { g(it * 5 / 60f) }
-            val solar = f { h -> if (h in 6f..19f) 4300f * cloud * kotlin.math.sin((h - 6f) / 13f * Math.PI.toFloat()) else 0f }
-            val home = f { h -> 400f + if ((h * 12).toInt() % 37 == 0) 1600f else if (h in 17.5f..20f) 900f else 0f }
-            val soc = f { h -> when { h < 6.5f -> 60f - h * 4; h < 14f -> (34f + (h - 6.5f) * 9f).coerceAtMost(100f); else -> 100f - (h - 14f) * 3f } }
+            val solar = f { h -> exampleSolar(h) * 1000f * cloud }
+            val home = f { h -> exampleHome(h) * 1000f }
+            // Battery level: drifting down overnight, charging with the sun, full early afternoon, then evening use.
+            val soc = f { h -> exampleSoc(h) }
+            // Battery power from how fast the level changes (25.6 kWh: 1 %/h is 256 W). + discharging, − charging.
+            val battery = FloatArray(n) { i -> if (i == 0) 0f else -(soc[i] - soc[i - 1]) * 12f * 256f }
+            // Whatever's left comes from (+) or goes to (−) the grid.
+            val grid = FloatArray(n) { i -> (home[i] - solar[i] - battery[i]).let { if (kotlin.math.abs(it) < 60f) 0f else it } }
             return listOf(
                 HistSeries("PV", "W", Role.SOLAR, keys, solar),
                 HistSeries("Load", "W", Role.HOME, keys, home),
-                HistSeries("Grid", "W", Role.GRID, keys, FloatArray(n)),
-                HistSeries("Battery", "W", Role.BATTERY, keys, FloatArray(n) { solar[it] - home[it] }),
+                HistSeries("Grid", "W", Role.GRID, keys, grid),
+                HistSeries("Battery", "W", Role.BATTERY, keys, battery),
                 HistSeries("SOC", "%", Role.SOC, keys, soc))
         }
     }

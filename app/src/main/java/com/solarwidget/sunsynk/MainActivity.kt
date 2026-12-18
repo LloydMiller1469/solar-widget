@@ -162,8 +162,8 @@ class MainActivity : AppCompatActivity() {
         }.toString()
         val nowH = java.time.LocalTime.now().let { it.hour + it.minute / 60f }
         val xs = FloatArray(((nowH - 0.5f) * 12).toInt().coerceIn(12, 280)) { it / 12f + 0.5f }
-        val solar = FloatArray(xs.size) { i -> val h = xs[i]; if (h in 6f..19f) (4.3f * kotlin.math.sin((h - 6f) / 13f * Math.PI.toFloat())) else 0f }
-        val home = FloatArray(xs.size) { i -> 0.4f + if (i % 37 == 0) 1.6f else 0f }
+        val solar = FloatArray(xs.size) { i -> Repository.exampleSolar(xs[i]) }
+        val home = FloatArray(xs.size) { i -> Repository.exampleHome(xs[i]) }
         todayLines = listOf(
             LineChartView.Line("Solar", getColor(R.color.chart_solar), xs, solar, true),
             LineChartView.Line("Home", getColor(R.color.chart_home), xs, home, false))
