@@ -219,6 +219,10 @@ fi
 # 8. Settings sections, the battery section and its help
 tapText "Settings"; sleep 2
 shot SettingsSections
+# The app's own theme: switch to Dark (the screen redraws and the section stays open), then back
+tapText "Appearance" && sleep 2 && {
+  tapText "Dark"; sleep 4; crashed "app theme" && FAIL=1; shot AppThemeDark
+  tapText "Match phone"; sleep 4; shot AppThemePhone; tapText "Appearance"; sleep 1; }
 tapText "Battery" && sleep 2 && shot SettingsBattery
 tapText "What should I enter?" && sleep 2 && { crashed "battery help" && FAIL=1; shot BatteryHelp; adb shell input keyevent KEYCODE_BACK; sleep 1; }
 tapText "Battery"; sleep 1

@@ -78,6 +78,15 @@ class MainActivity : AppCompatActivity() {
         // Unfolding or rotating recreates the screen: come back to the same tab.
         val savedTab = savedInstanceState?.getInt("tab", 0)?.takeIf { it in pages.keys }
         if (prefs.isSignedIn || smokeTest) showPage(savedTab ?: R.id.navHome) else showSignIn()
+        // Changing the theme or rotating redraws the screen: reopen the Settings sections that were open.
+        if (!twoPane) savedInstanceState?.getStringArrayList("openSections")?.forEach { key ->
+            if (key !in sectionKeys) return@forEach
+            sectionOpen[key] = true
+            secView(key, "Body").visibility = View.VISIBLE
+            secView(key, "Chev").rotation = 180f
+            shapeHead(key, true)
+            androidx.core.view.ViewCompat.setStateDescription(secView(key), "expanded")
+        }
         fitWideScreens()
         pages.values.forEach { Motion.pressAll(it) }
         findViewById<View>(R.id.tabletop)?.let { Motion.pressAll(it) }
@@ -96,6 +105,7 @@ class MainActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         if (currentTab != 0) outState.putInt("tab", currentTab)
+        outState.putStringArrayList("openSections", ArrayList(sectionOpen.filterValues { it }.keys))
     }
 
     override fun onPause() {
@@ -1389,6 +1399,14 @@ class MainActivity : AppCompatActivity() {
             history.reset()
             showSignIn()
         }
+        findViewById<MaterialButtonToggleGroup>(R.id.setAppTheme).addOnButtonCheckedListener { _, id, checked ->
+            if (!checked) return@addOnButtonCheckedListener
+            val theme = when (id) { R.id.themeLight -> "light"; R.id.themeDark -> "dark"; else -> "phone" }
+            if (theme != prefs.appTheme) {
+                prefs.appTheme = theme
+                SolarApp.applyTheme(theme)    // redraws the app in the new look, staying on this section
+            }
+        }
         val interval = findViewById<MaterialButtonToggleGroup>(R.id.setInterval)
         interval.addOnButtonCheckedListener { _, id, checked ->
             if (!checked) return@addOnButtonCheckedListener
@@ -1458,6 +1476,8 @@ class MainActivity : AppCompatActivity() {
         binding = true
         findViewById<TextView>(R.id.setEmail).text = prefs.username
         findViewById<TextView>(R.id.setServer).text = prefs.server.label
+        findViewById<MaterialButtonToggleGroup>(R.id.setAppTheme).check(
+            when (prefs.appTheme) { "light" -> R.id.themeLight; "dark" -> R.id.themeDark; else -> R.id.themePhone })
         findViewById<MaterialButtonToggleGroup>(R.id.setInterval).check(
             when (prefs.intervalMinutes) { 30 -> R.id.i30; 60 -> R.id.i60; else -> R.id.i15 }
         )
@@ -1781,7 +1801,7 @@ class MainActivity : AppCompatActivity() {
 
     // ---------------- Settings sections ----------------
 
-    private val sectionKeys = listOf("System", "Battery", "Forecast", "Widgets", "Alerts", "Watch", "About")
+    private val sectionKeys = listOf("System", "Battery", "Forecast", "Appearance", "Widgets", "Alerts", "Watch", "About")
     private fun secView(key: String, suffix: String = ""): View =
         findViewById(resources.getIdentifier("sec$key$suffix", "id", packageName))
 
@@ -1800,6 +1820,7 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Restored $n settings", Toast.LENGTH_LONG).show()
             renderSettings(); renderHome(); arrangeHome()
             Scheduler.schedulePeriodic(this); Widgets.updateAll(this)
+            SolarApp.applyTheme(prefs.appTheme)
         } catch (e: Exception) { Toast.makeText(this, "Couldn't restore: ${e.message}", Toast.LENGTH_LONG).show() }
     }
 
@@ -1863,7 +1884,7 @@ class MainActivity : AppCompatActivity() {
     /** The sections in three groups, like Android's own Settings. */
     private val settingGroups = listOf(
         "Your system" to listOf("System", "Battery", "Forecast"),
-        "On your phone and watch" to listOf("Widgets", "Alerts", "Watch"),
+        "On your phone and watch" to listOf("Appearance", "Widgets", "Alerts", "Watch"),
         "More" to listOf("About"))
     private val groupCorners = mutableMapOf<String, Pair<Float, Float>>()
 
@@ -1923,7 +1944,7 @@ class MainActivity : AppCompatActivity() {
         secView(key).background = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(highlight), null, mask)
     }
 
-    private val sectionTitles = mapOf("System" to "System", "Battery" to "Battery", "Forecast" to "Solar forecast", "Widgets" to "Widgets",
+    private val sectionTitles = mapOf("System" to "System", "Battery" to "Battery", "Forecast" to "Solar forecast", "Appearance" to "Appearance", "Widgets" to "Widgets",
         "Alerts" to "Alerts", "Watch" to "Watch", "About" to "About and updates")
     private var twoPane = false
 
@@ -2014,6 +2035,7 @@ class MainActivity : AppCompatActivity() {
             FcSource.SOLCAST -> "On · Solcast"
             else -> "On · Forecast.Solar" + if (prefs.fcKwp > 0) " · %.1f kWp".format(prefs.fcKwp) else ""
         })
+        sum("Appearance", when (prefs.appTheme) { "light" -> "Light"; "dark" -> "Dark"; else -> "Matches your phone" })
         val placed = WidgetKind.entries.sumOf { android.appwidget.AppWidgetManager.getInstance(this)
             .getAppWidgetIds(android.content.ComponentName(this, it.provider)).size }
         val theme = when (prefs.widgetTheme) { WidgetTheme.DYNAMIC -> "Dynamic"; WidgetTheme.LIGHT -> "Light"; WidgetTheme.DARK -> "Dark"; else -> "Match phone" }

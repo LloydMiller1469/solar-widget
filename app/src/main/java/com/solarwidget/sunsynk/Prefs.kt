@@ -26,6 +26,11 @@ class Prefs(context: Context) {
         get() = sp.getInt("interval", 15)
         set(v) = sp.edit { putInt("interval", v) }
 
+    /** The app's own light or dark look: "phone" follows the phone, or "light" / "dark". */
+    var appTheme: String
+        get() = sp.getString("appTheme", "phone") ?: "phone"
+        set(v) = sp.edit { putString("appTheme", v) }
+
     var widgetTheme: WidgetTheme
         get() = WidgetTheme.fromName(sp.getString("widgetTheme", null))
         set(v) = sp.edit { putString("widgetTheme", v.name) }

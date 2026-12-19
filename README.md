@@ -160,6 +160,7 @@ Alerts are checked each time the widgets update, so one can arrive up to one upd
 - Needs Android 8 or newer. Works on phones, tablets and foldables.
 - Settings is split into sections (System, Battery, Solar forecast, Widgets, Alerts, Watch, About and updates) in three groups, like Android's own Settings, each with a one-line summary, so you can see how things are set up at a glance.
 - Things move with a little spring: sections open and close, the tab bar, the battery ring after a refresh, tiles and buttons when pressed, and pop-up panels. All of it switches off with Android's "Remove animations" setting.
+- The app can match your phone or stay light or dark (Settings → Appearance); widgets have their own colour setting.
 - Works in dark mode and with large text: with the text size turned up, the totals go two to a row and the Live diagram becomes a simple list. Screen readers describe each chart (its high point and latest value).
 
 Screens and widgets above use example readings.
