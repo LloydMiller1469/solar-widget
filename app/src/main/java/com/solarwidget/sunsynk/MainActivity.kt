@@ -1688,6 +1688,7 @@ class MainActivity : AppCompatActivity() {
                 val open = body.visibility != View.VISIBLE
                 body.visibility = if (open) View.VISIBLE else View.GONE
                 chev.animate().rotation(if (open) 180f else 0f).setDuration(150).start()
+                shapeHead(key, open)
                 androidx.core.view.ViewCompat.setStateDescription(head, if (open) "expanded" else "collapsed")
                 if (open && key == "Watch") findWatch()
             }
@@ -1732,7 +1733,70 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.setWatchHow).setOnClickListener {
             startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/LloydMiller1469/solar-widget#wear-os-watch")))
         }
-        if (screenW >= 840) twoPaneSettings()
+        if (screenW >= 840) twoPaneSettings() else groupSettings()
+    }
+
+    /** The sections in three groups, like Android's own Settings. */
+    private val settingGroups = listOf(
+        "Your system" to listOf("System", "Battery", "Forecast"),
+        "On your phone and watch" to listOf("Widgets", "Alerts", "Watch"),
+        "More" to listOf("About"))
+    private val groupCorners = mutableMapOf<String, Pair<Float, Float>>()
+
+    private fun groupLabel(text: String, top: Int) = TextView(this).apply {
+        this.text = text
+        setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_LabelLarge)
+        setTextColor(MaterialColors.getColor(this@MainActivity, androidx.appcompat.R.attr.colorPrimary, Color.BLACK))
+        setPaddingRelative((16 * dp).toInt(), top, (16 * dp).toInt(), (8 * dp).toInt())
+        androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
+    }
+
+    private fun corners(top: Float, bottom: Float) = floatArrayOf(top, top, top, top, bottom, bottom, bottom, bottom)
+
+    /** Phones: each group is a stack of rounded blocks, big corners at the ends and small ones between. */
+    private fun groupSettings() {
+        val column = secView("System").parent as LinearLayout
+        val container = MaterialColors.getColor(column, com.google.android.material.R.attr.colorSurfaceContainer)
+        val surface = MaterialColors.getColor(column, com.google.android.material.R.attr.colorSurface)
+        // The blocks replace the lines between sections.
+        for (i in column.childCount - 1 downTo 0) if (column.getChildAt(i).javaClass == View::class.java) column.removeViewAt(i)
+        var at = column.indexOfChild(secView("System"))
+        val big = 24 * dp; val small = 4 * dp
+        settingGroups.forEachIndexed { g, (title, keys) ->
+            column.addView(groupLabel(title, ((if (g == 0) 4 else 20) * dp).toInt()), at++)
+            keys.forEachIndexed { i, key ->
+                val head = secView(key); val body = secView(key, "Body")
+                column.removeView(head); column.removeView(body)
+                val top = if (i == 0) big else small
+                val bottom = if (i == keys.lastIndex) big else small
+                groupCorners[key] = top to bottom
+                val box = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = android.graphics.drawable.GradientDrawable().apply { setColor(container); cornerRadii = corners(top, bottom) }
+                    clipToOutline = true
+                }
+                head.setPaddingRelative((16 * dp).toInt(), head.paddingTop, (12 * dp).toInt(), head.paddingBottom)
+                body.setPaddingRelative((12 * dp).toInt(), body.paddingTop, (12 * dp).toInt(), body.paddingBottom)
+                box.addView(head); box.addView(body)
+                column.addView(box, at++, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                    .apply { topMargin = if (i == 0) 0 else (2 * dp).toInt() })
+                // Cards inside a block would vanish into it, so they take the page colour instead.
+                fun recolour(v: View) {
+                    if (v is MaterialCardView && v.cardBackgroundColor.defaultColor == container) v.setCardBackgroundColor(surface)
+                    if (v is ViewGroup) for (c in 0 until v.childCount) recolour(v.getChildAt(c))
+                }
+                recolour(body)
+                shapeHead(key, false)
+            }
+        }
+    }
+
+    /** The press ripple follows the block's corners (older Android can't clip it to them). */
+    private fun shapeHead(key: String, open: Boolean) {
+        val (top, bottom) = groupCorners[key] ?: return
+        val highlight = MaterialColors.getColor(secView(key), androidx.appcompat.R.attr.colorControlHighlight)
+        val mask = android.graphics.drawable.GradientDrawable().apply { setColor(Color.WHITE); cornerRadii = corners(top, if (open) 0f else bottom) }
+        secView(key).background = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(highlight), null, mask)
     }
 
     private val sectionTitles = mapOf("System" to "System", "Battery" to "Battery", "Forecast" to "Solar forecast", "Widgets" to "Widgets",
@@ -1762,6 +1826,9 @@ class MainActivity : AppCompatActivity() {
             head.foreground = androidx.core.content.ContextCompat.getDrawable(this,
                 android.util.TypedValue().also { theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true) }.resourceId)
             (head.layoutParams as? ViewGroup.MarginLayoutParams)?.bottomMargin = (2 * dp).toInt()
+            settingGroups.indexOfFirst { it.second.first() == key }.takeIf { it >= 0 }?.let { g ->
+                list.addView(groupLabel(settingGroups[g].first, ((if (g == 0) 4 else 18) * dp).toInt()))
+            }
             list.addView(head)
             body.visibility = View.GONE
             pane.addView(body)
@@ -1792,7 +1859,12 @@ class MainActivity : AppCompatActivity() {
         if (twoPane) { secView(key).performClick(); return }
         val body = secView(key, "Body")
         if (body.visibility != View.VISIBLE) secView(key).performClick()
-        secView(key).post { (pages.getValue(R.id.navSettings) as? androidx.core.widget.NestedScrollView)?.smoothScrollTo(0, secView(key).top) }
+        secView(key).post {
+            val scroll = pages.getValue(R.id.navSettings) as? androidx.core.widget.NestedScrollView ?: return@post
+            val r = android.graphics.Rect(); secView(key).getDrawingRect(r)
+            scroll.offsetDescendantRectToMyCoords(secView(key), r)
+            scroll.smoothScrollTo(0, (r.top - 12 * dp).toInt().coerceAtLeast(0))
+        }
     }
 
     private fun findWatch() {
