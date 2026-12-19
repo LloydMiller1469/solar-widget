@@ -416,11 +416,27 @@ class MainActivity : AppCompatActivity() {
                 val h = sheet.height.toFloat()
                 if (h <= 0f) return true          // not laid out yet: wait for the next frame
                 sheet.viewTreeObserver.removeOnPreDrawListener(this)
-                sheet.translationY = h
-                Motion.value(null, h, 0f, 0.8f, 380f, step = { v ->
-                    if (v >= 0f) { sheet.translationY = v; sheet.scaleY = 1f }
-                    else { sheet.translationY = 0f; sheet.pivotY = h; sheet.scaleY = 1f - v / h }
-                }, done = { sheet.translationY = 0f; sheet.scaleY = 1f })
+                sheet.translationY = h            // start below the screen
+                var started = false
+                fun rise() {
+                    if (started) return
+                    started = true
+                    Motion.value(null, h, 0f, 0.8f, 380f, step = { v ->
+                        if (v >= 0f) { sheet.translationY = v; sheet.scaleY = 1f }
+                        else { sheet.translationY = 0f; sheet.pivotY = h; sheet.scaleY = 1f - v / h }
+                    }, done = { sheet.translationY = 0f; sheet.scaleY = 1f })
+                }
+                // Rise once the panel's window is really on screen (it gains focus then), not while it's still being added.
+                if (sheet.hasWindowFocus()) rise() else {
+                    sheet.viewTreeObserver.addOnWindowFocusChangeListener(object : android.view.ViewTreeObserver.OnWindowFocusChangeListener {
+                        override fun onWindowFocusChanged(hasFocus: Boolean) {
+                            if (!hasFocus) return
+                            sheet.viewTreeObserver.removeOnWindowFocusChangeListener(this)
+                            rise()
+                        }
+                    })
+                    sheet.postDelayed({ rise() }, 500)
+                }
                 return true
             }
         })
