@@ -258,6 +258,51 @@ for i in 1 2; do adb shell input swipe $X $Y1 $X $Y2 400; done; sleep 1
 shot LargeHomeBottom
 adb shell settings put system font_scale 1.0
 
+# 11. Spring motion: the rest of the test runs with animations off, so switch them on and record a short clip
+pos() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null
+  adb pull /sdcard/ui.xml ui.xml >/dev/null
+  python3 - "$1" <<'PY'
+import re, sys
+want = sys.argv[1]
+xml = open("ui.xml", encoding="utf-8").read()
+for m in re.finditer(r'<node [^>]*>', xml):
+    n = m.group(0)
+    if f'text="{want}"' in n or f'content-desc="{want}"' in n or (want.startswith("id/") and f':{want}"' in n):
+        x1, y1, x2, y2 = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n).groups())
+        print((x1 + x2) // 2, (y1 + y2) // 2); break
+PY
+}
+for k in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $k 1; done
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/.MainActivity --ez smokeTest true
+sleep 5
+P_HISTORY=$(pos History); P_WIDGETS=$(pos Widgets); P_SETTINGS=$(pos Settings); P_RING=$(pos id/homeRing)
+adb shell input tap $P_SETTINGS; sleep 2
+P_BATTERY=$(pos Battery); P_FORECAST=$(pos "Solar forecast"); P_HOME=$(pos Home)
+adb shell input tap $P_HOME; sleep 2
+echo "positions: $P_HISTORY | $P_WIDGETS | $P_SETTINGS | $P_RING | $P_BATTERY | $P_FORECAST | $P_HOME"
+adb shell screenrecord --size 540x1200 --bit-rate 1000000 --time-limit 16 /sdcard/springs.mp4 &
+REC=$!
+sleep 1
+adb shell input tap $P_HISTORY; sleep 1.3
+adb shell input tap $P_WIDGETS; sleep 1.3
+adb shell input tap $P_SETTINGS; sleep 1.5
+adb shell input tap $P_BATTERY; sleep 1.5
+adb shell input tap $P_BATTERY; sleep 1.2
+adb shell input tap $P_FORECAST; sleep 1.5
+adb shell input tap $P_HOME; sleep 1.5
+adb shell input tap $P_RING; sleep 2
+adb shell input keyevent KEYCODE_BACK; sleep 1.2
+adb shell am force-stop $PKG
+adb shell am start -n $PKG/.MainActivity --ez smokeTest true
+wait $REC
+sleep 1
+crashed "spring motion" && FAIL=1
+adb pull /sdcard/springs.mp4 springs.mp4 >/dev/null && {
+  echo "VIDEO_springs_START"; base64 -w 20000 springs.mp4; echo; echo "VIDEO_springs_END"; }
+for k in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $k 0; done
+
 echo "---- preview warnings ----"
 adb logcat -d -s WidgetPreview:W | head -60
 exit $FAIL

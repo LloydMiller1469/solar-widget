@@ -79,6 +79,8 @@ class MainActivity : AppCompatActivity() {
         val savedTab = savedInstanceState?.getInt("tab", 0)?.takeIf { it in pages.keys }
         if (prefs.isSignedIn || smokeTest) showPage(savedTab ?: R.id.navHome) else showSignIn()
         fitWideScreens()
+        pages.values.forEach { Motion.pressAll(it) }
+        findViewById<View>(R.id.tabletop)?.let { Motion.pressAll(it) }
         forceTabletop = intent.getBooleanExtra("tabletop", false)
         watchFold()
         checkForUpdate()
@@ -200,6 +202,53 @@ class MainActivity : AppCompatActivity() {
         renderTodayStats()
     }
 
+    // ---------------- Spring motion ----------------
+
+    private var ringSpring: androidx.dynamicanimation.animation.SpringAnimation? = null
+    private var ringShown = 0f
+
+    /** The battery ring and its number spring from the last reading to the new one. */
+    private fun springRing(snap: Snapshot) {
+        val ring = findViewById<CircularProgressIndicator>(R.id.homeRing)
+        val socView = findViewById<TextView>(R.id.homeSoc)
+        if (snap.soc.isNaN()) { ringSpring?.cancel(); ring.setProgressCompat(0, false); socView.text = snap.socText; return }
+        val target = snap.soc.toFloat().coerceIn(0f, 100f)
+        ringSpring = Motion.value(ringSpring, ringShown, target, 0.7f, 140f, 0.1f, step = { v ->
+            ringShown = v
+            val c = v.coerceIn(0f, 100f)
+            ring.setProgressCompat(c.roundToInt(), false)
+            socView.text = "${c.roundToInt()}%"
+        }, done = { socView.text = snap.socText })
+    }
+
+    private val sectionOpen = mutableMapOf<String, Boolean>()
+    private val sectionSprings = mutableMapOf<String, androidx.dynamicanimation.animation.SpringAnimation?>()
+
+    /** A Settings section springs open to its full height, or closed. Tapping again mid-move turns it round. */
+    private fun springSection(key: String, body: View, open: Boolean) {
+        val lp = body.layoutParams
+        val parent = body.parent as View
+        val from = if (body.visibility == View.VISIBLE) body.height.toFloat() else 0f
+        val to = if (open) {
+            body.measure(View.MeasureSpec.makeMeasureSpec(parent.width - parent.paddingLeft - parent.paddingRight, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            body.measuredHeight.toFloat()
+        } else 0f
+        if (!Motion.on() || parent.width == 0) {
+            body.visibility = if (open) View.VISIBLE else View.GONE
+            lp.height = ViewGroup.LayoutParams.WRAP_CONTENT; body.layoutParams = lp
+            return
+        }
+        body.visibility = View.VISIBLE
+        if (sectionSprings[key]?.isRunning != true) { lp.height = from.toInt(); body.layoutParams = lp }
+        sectionSprings[key] = Motion.value(sectionSprings[key], from, to, if (open) 0.78f else 1f, if (open) 450f else 700f,
+            step = { v -> lp.height = v.toInt().coerceAtLeast(0); body.layoutParams = lp },
+            done = { v ->
+                if (v < 1f) body.visibility = View.GONE
+                lp.height = ViewGroup.LayoutParams.WRAP_CONTENT; body.layoutParams = lp
+            })
+    }
+
     // ---------------- Navigation ----------------
 
     /** Shows one tab's page and highlights it in the bar. */
@@ -219,10 +268,12 @@ class MainActivity : AppCompatActivity() {
     /** The open tab grows into a filled pill showing its name; the others shrink to icons. */
     private fun styleBar(id: Int) {
         if (currentTab != 0 && currentTab != id) {
-            TransitionManager.beginDelayedTransition(nav, AutoTransition().setDuration(180))
+            TransitionManager.beginDelayedTransition(nav, if (Motion.on()) AutoTransition().setDuration(460).setInterpolator(Motion.SpringInterpolator())
+                else AutoTransition().setDuration(180))
         }
+        val changed = currentTab != 0 && currentTab != id
         currentTab = id
-        if (isRail) { styleRail(id); return }
+        if (isRail) { styleRail(id, changed); return }
         val primary = MaterialColors.getColor(nav, androidx.appcompat.R.attr.colorPrimary)
         val onPrimary = MaterialColors.getColor(nav, com.google.android.material.R.attr.colorOnPrimary)
         val muted = MaterialColors.getColor(nav, com.google.android.material.R.attr.colorOnSurfaceVariant)
@@ -254,7 +305,7 @@ class MainActivity : AppCompatActivity() {
     private val dp get() = resources.displayMetrics.density
 
     /** The side rail: the open tab's icon sits in a tinted pill; every tab keeps its name. */
-    private fun styleRail(id: Int) {
+    private fun styleRail(id: Int, changed: Boolean = false) {
         val sc = MaterialColors.getColor(nav, com.google.android.material.R.attr.colorSecondaryContainer)
         val osc = MaterialColors.getColor(nav, com.google.android.material.R.attr.colorOnSecondaryContainer)
         val on = MaterialColors.getColor(nav, com.google.android.material.R.attr.colorOnSurface)
@@ -266,7 +317,12 @@ class MainActivity : AppCompatActivity() {
         ).forEach { (ids, labelId) ->
             val sel = ids.first == id
             findViewById<View>(ids.first).isSelected = sel
-            findViewById<View>(ids.second).backgroundTintList = ColorStateList.valueOf(if (sel) sc else Color.TRANSPARENT)
+            val pill = findViewById<View>(ids.second)
+            pill.backgroundTintList = ColorStateList.valueOf(if (sel) sc else Color.TRANSPARENT)
+            if (sel && changed && Motion.on()) {
+                pill.scaleX = 0.4f
+                Motion.spring(pill, androidx.dynamicanimation.animation.DynamicAnimation.SCALE_X, 1f, 0.6f, 500f)
+            }
             findViewById<ImageView>(ids.third).imageTintList = ColorStateList.valueOf(if (sel) osc else muted)
             findViewById<TextView>(labelId).apply {
                 setTextColor(if (sel) on else muted)
@@ -301,6 +357,8 @@ class MainActivity : AppCompatActivity() {
             d.setContentView(v)
             d.behavior.skipCollapsed = true
             d.behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+            d.dismissWithAnimation = true    // closing slides it down rather than just vanishing
+            springSheetIn(d)
             return d
         }
         fun hideHandles(g: View) {
@@ -312,10 +370,39 @@ class MainActivity : AppCompatActivity() {
         val content = if (v is androidx.core.widget.NestedScrollView || v is android.widget.ScrollView) v
             else androidx.core.widget.NestedScrollView(this).apply { addView(v) }
         val d = MaterialAlertDialogBuilder(this).setView(content).create()
+        if (Motion.on()) d.window?.setWindowAnimations(R.style.FadeWindow)
         d.setOnShowListener {
             d.window?.setLayout((minOf(640, screenW - 48) * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+            val box = d.window?.decorView ?: return@setOnShowListener
+            if (Motion.on()) {
+                box.scaleX = 0.9f; box.scaleY = 0.9f
+                Motion.spring(box, androidx.dynamicanimation.animation.DynamicAnimation.SCALE_X, 1f, 0.7f, 450f)
+                Motion.spring(box, androidx.dynamicanimation.animation.DynamicAnimation.SCALE_Y, 1f, 0.7f, 450f)
+            }
         }
         return d
+    }
+
+    /**
+     * The panel rises on a spring. At the top it stretches a touch from the bottom edge and settles,
+     * rather than lifting off the bottom of the screen.
+     */
+    private fun springSheetIn(d: BottomSheetDialog) {
+        if (!Motion.on()) return
+        val sheet = d.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet) ?: return
+        d.window?.setWindowAnimations(R.style.FadeWindow)
+        sheet.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                sheet.viewTreeObserver.removeOnPreDrawListener(this)
+                val h = sheet.height.toFloat().takeIf { it > 0 } ?: return true
+                sheet.translationY = h
+                Motion.value(null, h, 0f, 0.8f, 380f, step = { v ->
+                    if (v >= 0f) { sheet.translationY = v; sheet.scaleY = 1f }
+                    else { sheet.translationY = 0f; sheet.pivotY = h; sheet.scaleY = 1f - v / h }
+                }, done = { sheet.translationY = 0f; sheet.scaleY = 1f })
+                return true
+            }
+        })
     }
 
     // Table-top: a foldable stood half-open with the hinge across the middle.
@@ -468,9 +555,7 @@ class MainActivity : AppCompatActivity() {
         renderCompactFlow(snap)
         sentence.text = Insights.sentence(snap, prefs.gridUp,
             getColor(R.color.text_solar), getColor(R.color.chart_battery), getColor(R.color.chart_grid))
-        findViewById<TextView>(R.id.homeSoc).text = snap.socText
-        findViewById<CircularProgressIndicator>(R.id.homeRing)
-            .setProgressCompat(if (snap.soc.isNaN()) 0 else snap.soc.roundToInt(), true)
+        springRing(snap)
         val est = Insights.cardEstimate(snap, prefs.batteryKwh, ChargeForecast.plan(prefs, snap), prefs.batteryReserve) ?: snap.batteryStatus
         findViewById<TextView>(R.id.homeEstimate).text = est
         findViewById<View>(R.id.homeEstimateRow).visibility = View.VISIBLE
@@ -1685,9 +1770,10 @@ class MainActivity : AppCompatActivity() {
         for (key in sectionKeys) {
             val head = secView(key); val body = secView(key, "Body"); val chev = secView(key, "Chev")
             head.setOnClickListener {
-                val open = body.visibility != View.VISIBLE
-                body.visibility = if (open) View.VISIBLE else View.GONE
-                chev.animate().rotation(if (open) 180f else 0f).setDuration(150).start()
+                val open = sectionOpen[key] != true
+                sectionOpen[key] = open
+                springSection(key, body, open)
+                Motion.spring(chev, androidx.dynamicanimation.animation.DynamicAnimation.ROTATION, if (open) 180f else 0f, 0.6f, 600f)
                 shapeHead(key, open)
                 androidx.core.view.ViewCompat.setStateDescription(head, if (open) "expanded" else "collapsed")
                 if (open && key == "Watch") findWatch()
@@ -1857,8 +1943,7 @@ class MainActivity : AppCompatActivity() {
     private fun openSection(key: String) {
         showPage(R.id.navSettings)
         if (twoPane) { secView(key).performClick(); return }
-        val body = secView(key, "Body")
-        if (body.visibility != View.VISIBLE) secView(key).performClick()
+        if (sectionOpen[key] != true) secView(key).performClick()
         secView(key).post {
             val scroll = pages.getValue(R.id.navSettings) as? androidx.core.widget.NestedScrollView ?: return@post
             val r = android.graphics.Rect(); secView(key).getDrawingRect(r)
