@@ -206,19 +206,39 @@ class MainActivity : AppCompatActivity() {
 
     private var ringSpring: androidx.dynamicanimation.animation.SpringAnimation? = null
     private var ringShown = 0f
+    private var ringTarget = 0f
+    private var ringFirst = true
+    private var ringText = ""
 
-    /** The battery ring and its number spring from the last reading to the new one. */
+    /**
+     * The battery ring springs from the last reading to the new one, and the number counts along.
+     * When the app opens, the ring fills from empty just after the screen appears; the number stays put,
+     * so it never flashes 0%.
+     */
     private fun springRing(snap: Snapshot) {
         val ring = findViewById<CircularProgressIndicator>(R.id.homeRing)
         val socView = findViewById<TextView>(R.id.homeSoc)
-        if (snap.soc.isNaN()) { ringSpring?.cancel(); ring.setProgressCompat(0, false); socView.text = snap.socText; return }
-        val target = snap.soc.toFloat().coerceIn(0f, 100f)
-        ringSpring = Motion.value(ringSpring, ringShown, target, 0.7f, 140f, 0.1f, step = { v ->
-            ringShown = v
-            val c = v.coerceIn(0f, 100f)
-            ring.setProgressCompat(c.roundToInt(), false)
-            socView.text = "${c.roundToInt()}%"
-        }, done = { socView.text = snap.socText })
+        ringText = snap.socText
+        if (snap.soc.isNaN()) { ringSpring?.cancel(); ring.setProgressCompat(0, false); socView.text = ringText; return }
+        ringTarget = snap.soc.toFloat().coerceIn(0f, 100f)
+        val count = !ringFirst
+        val start = {
+            ringSpring = Motion.value(ringSpring, ringShown, ringTarget, 0.7f, 140f, 0.1f, step = { v ->
+                ringShown = v
+                val c = v.coerceIn(0f, 100f)
+                ring.setProgressCompat(c.roundToInt(), false)
+                if (count) socView.text = "${c.roundToInt()}%"
+            }, done = { socView.text = ringText })
+        }
+        if (ringFirst && Motion.on()) {
+            ringFirst = false
+            ring.setProgressCompat(0, false); socView.text = ringText
+            ring.postDelayed({ start() }, 350)
+        } else {
+            if (ringFirst) socView.text = ringText
+            ringFirst = false
+            start()
+        }
     }
 
     private val sectionOpen = mutableMapOf<String, Boolean>()
@@ -393,8 +413,9 @@ class MainActivity : AppCompatActivity() {
         d.window?.setWindowAnimations(R.style.FadeWindow)
         sheet.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
+                val h = sheet.height.toFloat()
+                if (h <= 0f) return true          // not laid out yet: wait for the next frame
                 sheet.viewTreeObserver.removeOnPreDrawListener(this)
-                val h = sheet.height.toFloat().takeIf { it > 0 } ?: return true
                 sheet.translationY = h
                 Motion.value(null, h, 0f, 0.8f, 380f, step = { v ->
                     if (v >= 0f) { sheet.translationY = v; sheet.scaleY = 1f }
