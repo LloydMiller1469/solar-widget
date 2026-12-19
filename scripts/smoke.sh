@@ -282,20 +282,22 @@ adb shell input tap $P_SETTINGS; sleep 2
 P_BATTERY=$(pos Battery); P_FORECAST=$(pos "Solar forecast"); P_HOME=$(pos Home)
 adb shell input tap $P_HOME; sleep 2
 echo "positions: $P_HISTORY | $P_WIDGETS | $P_SETTINGS | $P_RING | $P_BATTERY | $P_FORECAST | $P_HOME"
-adb shell screenrecord --size 540x1200 --bit-rate 1000000 --time-limit 16 /sdcard/springs.mp4 &
+adb shell am force-stop $PKG
+adb shell screenrecord --size 540x1200 --bit-rate 1000000 --time-limit 26 /sdcard/springs.mp4 &
 REC=$!
 sleep 1
+adb shell am start -n $PKG/.MainActivity --ez smokeTest true; sleep 5      # the battery ring springs up from empty
 adb shell input tap $P_HISTORY; sleep 1.3
 adb shell input tap $P_WIDGETS; sleep 1.3
 adb shell input tap $P_SETTINGS; sleep 1.5
 adb shell input tap $P_BATTERY; sleep 1.5
 adb shell input tap $P_BATTERY; sleep 1.2
 adb shell input tap $P_FORECAST; sleep 1.5
-adb shell input tap $P_HOME; sleep 1.5
-adb shell input tap $P_RING; sleep 2
-adb shell input keyevent KEYCODE_BACK; sleep 1.2
-adb shell am force-stop $PKG
-adb shell am start -n $PKG/.MainActivity --ez smokeTest true
+adb shell input tap $P_HOME; sleep 1
+adb shell input swipe $X $Y1 $X $Y2 400; sleep 0.5
+P_CELL=$(pos id/fcellValue); echo "cell: $P_CELL"
+adb shell input tap $P_CELL; sleep 2.5                                    # a tile squashes, then its panel springs up
+adb shell input keyevent KEYCODE_BACK
 wait $REC
 sleep 1
 crashed "spring motion" && FAIL=1

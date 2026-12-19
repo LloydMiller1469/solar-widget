@@ -1649,6 +1649,7 @@ class MainActivity : AppCompatActivity() {
             v.findViewById<TextView>(R.id.fcellLabel).text = c.label
             v.contentDescription = "${c.part.title}: ${c.value}, ${c.label}. Opens details"
             v.setOnClickListener { openDetail(c.part) }
+            Motion.press(v)
             if (list) {
                 v.orientation = LinearLayout.HORIZONTAL
                 v.gravity = android.view.Gravity.CENTER_VERTICAL
