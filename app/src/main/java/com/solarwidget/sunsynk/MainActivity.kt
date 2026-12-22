@@ -348,9 +348,9 @@ class MainActivity : AppCompatActivity() {
                     val r = order[pos]; val st = states[r.id]; val row = h.itemView
                     row.findViewById<ImageView>(R.id.hdIcon).setImageResource(ghIcon(r.kind))
                     row.findViewById<TextView>(R.id.hdName).text = r.name
+                    // Room, state and rules on one line, so the name and drag handle have room.
                     row.findViewById<TextView>(R.id.hdSub).text = listOfNotNull(r.room.ifBlank { null },
-                        when (st?.isOn) { true -> "On"; false -> "Off"; else -> null }).joinToString(" · ")
-                    row.findViewById<TextView>(R.id.hdTag).apply { visibility = View.VISIBLE; text = if (r.enabled) "Rules on" else "Rules off" }
+                        when (st?.isOn) { true -> "On"; false -> "Off"; else -> null }, if (r.enabled) "Rules on" else "Rules off").joinToString(" · ")
                     row.findViewById<View>(R.id.hdSwitch).visibility = View.GONE
                     row.findViewById<View>(R.id.hdHandle).apply {
                         visibility = if (order.size > 1) View.VISIBLE else View.GONE
@@ -1682,7 +1682,8 @@ class MainActivity : AppCompatActivity() {
                 isSingleLine = true
             }
             // "Match phone" is the longest label, so it gets a little more room.
-            group.addView(b, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, if (theme == WidgetTheme.AUTO) 1.5f else 1f))
+            group.addView(b, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT,
+                when (theme) { WidgetTheme.AUTO -> 1.5f; WidgetTheme.DYNAMIC -> 1.3f; else -> 1f }))
         }
         group.addOnButtonCheckedListener { g, id, checked ->
             if (!checked) return@addOnButtonCheckedListener

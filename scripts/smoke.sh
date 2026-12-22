@@ -221,6 +221,7 @@ tapText "Settings"; sleep 2
 shot SettingsSections
 # The app's own theme: switch to Dark (the screen redraws and the section stays open), then back
 tapText "Appearance" && sleep 2 && {
+  adb shell input swipe 160 520 160 300 400; sleep 1
   tapText "Dark"; sleep 4; crashed "app theme" && FAIL=1; shot AppThemeDark
   tapText "Match phone"; sleep 4; shot AppThemePhone; tapText "Appearance"; sleep 1; }
 tapText "Battery" && sleep 2 && shot SettingsBattery
