@@ -51,7 +51,14 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        GoogleHome.register(this)      // Google's permission screen reports back to this activity
+        // Google Home starts only once it's in use (connected, or Connect was just tapped), and never
+        // again on its own after it crashed the app. Its permission screen reports back to this activity.
+        val ghPending = getSharedPreferences("google_home", MODE_PRIVATE).getBoolean("pendingConnect", false)
+        // Cleared straight away, so a crash while connecting can't repeat on every start.
+        if (ghPending) getSharedPreferences("google_home", MODE_PRIVATE).edit().putBoolean("pendingConnect", false).commit()
+        if (GoogleHome.supported() && (ghPending || (ghConnected && !CrashLog.homeCrashed(this)))) {
+            GoogleHome.register(this); ghRegistered = true
+        }
         setContentView(R.layout.activity_main)
         prefs = Prefs(this)
         val restored = Backup.restoreIfNew(this)
@@ -79,6 +86,23 @@ class MainActivity : AppCompatActivity() {
         // Unfolding or rotating recreates the screen: come back to the same tab.
         val savedTab = savedInstanceState?.getInt("tab", 0)?.takeIf { it in pages.keys }
         if (prefs.isSignedIn || smokeTest) showPage(savedTab ?: R.id.navHome) else showSignIn()
+        if (ghPending && ghRegistered) {
+            showPage(R.id.navSettings); openSection("GHome")
+            window.decorView.post { connectGHome() }
+        }
+        CrashLog.takeNew(this)?.let { trace ->
+            MaterialAlertDialogBuilder(this)
+                .setTitle("Solar Glance stopped last time")
+                .setMessage("Sorry about that. Copy the details and send them to the developer, so it can be fixed." +
+                    if (CrashLog.homeCrashed(this)) "\n\nGoogle Home is paused until you tap Connect again." else "")
+                .setPositiveButton("Copy details") { _, _ ->
+                    (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("Solar Glance crash", trace))
+                    Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton("Close", null)
+                .show()
+        }
         // Changing the theme or rotating redraws the screen: reopen the Settings sections that were open.
         if (!twoPane) savedInstanceState?.getStringArrayList("openSections")?.forEach { key ->
             if (key !in sectionKeys) return@forEach
@@ -304,8 +328,17 @@ class MainActivity : AppCompatActivity() {
         box.addView(ghSmall("Rules run each time the app gets a new reading (every ${prefs.intervalMinutes} minutes). A device won't switch again within 15 minutes, and if you switch it yourself the rules wait 2 hours."))
     }
 
+    private var ghRegistered = false
+
     /** Opens Google's screen to pick the home and devices, then reads what was shared. */
     private fun connectGHome() {
+        if (!ghRegistered) {
+            // Google's screen can only report back to an activity that registered when it opened.
+            getSharedPreferences("google_home", MODE_PRIVATE).edit().putBoolean("pendingConnect", true).commit()
+            CrashLog.clearHomeCrash(this)
+            recreate()
+            return
+        }
         lifecycleScope.launch {
             try {
                 val ok = GoogleHome.requestAccess(this@MainActivity)
@@ -328,7 +361,7 @@ class MainActivity : AppCompatActivity() {
 
     /** Reads the shared devices again (names, rooms, on or off) when the app comes to the front. */
     private fun syncGHome() {
-        if (!GoogleHome.supported() || !ghConnected || Repository.example) return
+        if (!GoogleHome.supported() || !ghConnected || Repository.example || !ghRegistered) return
         lifecycleScope.launch {
             try {
                 if (!GoogleHome.hasAccess(this@MainActivity)) {
@@ -402,7 +435,7 @@ class MainActivity : AppCompatActivity() {
     private fun renderHomeDevices() {
         val card = findViewById<View>(R.id.homeDevicesCard) ?: return
         val list = findViewById<LinearLayout>(R.id.homeDevicesList)
-        val rules = if (GoogleHome.supported() && ghConnected) HomeRules.rules(this).filter { it.enabled } else emptyList()
+        val rules = if (GoogleHome.supported() && ghConnected && !CrashLog.homeCrashed(this)) HomeRules.rules(this).filter { it.enabled } else emptyList()
         card.visibility = if (rules.isEmpty()) View.GONE else View.VISIBLE
         list.removeAllViews()
         val states = HomeRules.states(this)

@@ -6,6 +6,7 @@ import com.google.android.material.color.DynamicColors
 class SolarApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        CrashLog.install(this)
         applyTheme(Prefs(this).appTheme)
         // Material You: the app takes its colours from the wallpaper on Android 12+.
         // (Store screenshots use the app's own green instead, to match the icon.)

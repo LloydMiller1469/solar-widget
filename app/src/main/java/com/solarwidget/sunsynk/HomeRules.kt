@@ -158,7 +158,7 @@ object HomeRules {
      * at most one device turns on per reading, so they don't all grab the same spare solar.
      */
     suspend fun run(ctx: Context, s: Snapshot, gridUp: Boolean?) {
-        if (!GoogleHome.supported() || !ctx.homeConnected || ctx.homePaused) return
+        if (!GoogleHome.supported() || !ctx.homeConnected || ctx.homePaused || CrashLog.homeCrashed(ctx)) return
         val rules = rules(ctx).filter { it.enabled }
         if (rules.isEmpty()) return
         val devices = try { GoogleHome.devices(ctx).associateBy { it.id } } catch (e: Exception) {
