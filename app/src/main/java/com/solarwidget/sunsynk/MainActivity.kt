@@ -2262,7 +2262,7 @@ class MainActivity : AppCompatActivity() {
             FcSource.SOLCAST -> "On · Solcast"
             else -> "On · Forecast.Solar" + if (prefs.fcKwp > 0) " · %.1f kWp".format(prefs.fcKwp) else ""
         })
-        sum("GHome", ghSummary())
+        if (GoogleHome.available) sum("GHome", ghSummary())
         sum("Appearance", when (prefs.appTheme) { "light" -> "Light"; "dark" -> "Dark"; else -> "Matches your phone" })
         val placed = WidgetKind.entries.sumOf { android.appwidget.AppWidgetManager.getInstance(this)
             .getAppWidgetIds(android.content.ComponentName(this, it.provider)).size }
