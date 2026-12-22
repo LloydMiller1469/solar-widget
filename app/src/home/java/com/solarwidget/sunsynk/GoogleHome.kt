@@ -175,28 +175,45 @@ object GoogleHome {
                     ?: throw IllegalStateException("${device.name} can't be switched")
                 val factory = type.factory
                 val title = name.take(60)
-                val draft = automation {
+                // Does Google Home offer scheduled times for this home? (It needs the home's address for the time zone.)
+                val timeCandidate = runCatching {
+                    withTimeout(15_000) {
+                        structure.allCandidates().first().filterIsInstance<com.google.home.automation.EventCandidate>()
+                            .firstOrNull { it.eventFactory == Time.ScheduledTimeEvent || it.eventId.contains("ScheduledTime", true) }
+                    }
+                }.getOrNull()
+                val reasons = timeCandidate?.unsupportedReasons.orEmpty()
+                if (reasons.any { it is com.google.home.automation.MissingStructureAddressSetup })
+                    throw IllegalStateException("Google Home needs your home's address to know its time zone. Add it in the Google Home app (tap Settings, then Home information), then try again.")
+                fun draft(withDays: Boolean) = automation {
                     this.name = title
                     description = "Made by Solar Glance. Change or delete it in Solar Glance."
                     isActive = active
                     sequential {
                         starter(structure, Time.ScheduledTimeEvent) {
                             parameter(Time.ScheduledTimeEvent.clockTime(LocalTime.of(onMin / 60 % 24, onMin % 60)))
-                            parameter(Time.ScheduledTimeEvent.daysOfWeek(days))
+                            if (withDays) parameter(Time.ScheduledTimeEvent.daysOfWeek(days))
                         }
                         action(device, factory) { command(OnOff.on()) }
                         delayFor(Duration.ofMinutes(minutes.toLong().coerceIn(1, 24 * 60 - 1)))
                         action(device, factory) { command(OnOff.off()) }
                     }
                 }
-                val created = structure.createAutomation(draft)
-                if (!created.isValid) {
-                    val issues = created.validationIssues.joinToString(" ") { it.toString() }
+                fun describe(a: com.google.home.automation.Automation) = a.validationIssues.joinToString(", ") { i ->
+                    "${i.issueType.name} (${i.node?.javaClass?.simpleName ?: "?"})" }
+                var created = structure.createAutomation(draft(true))
+                if (!created.isValid && days.size == 7 && created.validationIssues.any { it.issueType.name.contains("Parameter") }) {
+                    // Every day: the day list isn't needed, so try without it.
                     runCatching { structure.deleteAutomation(created) }
-                    throw IllegalStateException(when {
-                        issues.contains("Address", true) -> "Google Home needs your home's address to know its time zone. Add it in the Google Home app (Settings, Home information), then try again."
-                        else -> "Google Home couldn't set up this timer. ${issues.take(160)}"
-                    })
+                    created = structure.createAutomation(draft(false))
+                }
+                if (!created.isValid) {
+                    val issues = describe(created)
+                    runCatching { structure.deleteAutomation(created) }
+                    val offer = if (timeCandidate == null) "Google Home didn't list scheduled times for this home. " else
+                        reasons.takeIf { it.isNotEmpty() }?.joinToString(", ", "Google says: ", ". ") { it.javaClass.simpleName } ?: ""
+                    val params = timeCandidate?.fields?.keys?.joinToString(", ")?.let { " Time options: $it." } ?: ""
+                    throw IllegalStateException("Google Home couldn't set up this timer. ${offer}Problem: $issues.$params")
                 }
                 return@withTimeout created.id.id
             }
