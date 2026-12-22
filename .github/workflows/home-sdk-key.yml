@@ -1,0 +1,32 @@
+name: Make Google Home SDK key
+
+# Runs once: makes a key pair for storing Google's Home APIs SDK encrypted in this public repo.
+# The public half (home-sdk/key.pub) encrypts; the private half is saved locked with the
+# SIGNING_PASSPHRASE secret (home-sdk/key.pem.enc), so only this repo's builds can unlock the SDK.
+on:
+  push:
+    branches: [main]
+    paths: ["home-sdk/make-key.txt"]
+
+permissions:
+  contents: write
+
+jobs:
+  key:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make the key pair
+        env:
+          SIGNING_PASSPHRASE: ${{ secrets.SIGNING_PASSPHRASE }}
+        run: |
+          if [ -f home-sdk/key.pem.enc ]; then echo "The key already exists"; exit 0; fi
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:4096 -out "$RUNNER_TEMP/k.pem"
+          openssl pkey -in "$RUNNER_TEMP/k.pem" -pubout -out home-sdk/key.pub
+          openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -in "$RUNNER_TEMP/k.pem" -out home-sdk/key.pem.enc -pass env:SIGNING_PASSPHRASE
+          rm -f "$RUNNER_TEMP/k.pem"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add home-sdk/key.pub home-sdk/key.pem.enc
+          git commit -m "Google Home SDK: key pair (private half locked with the signing passphrase)"
+          git pull --rebase -q && git push

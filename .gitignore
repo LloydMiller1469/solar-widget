@@ -4,3 +4,6 @@ app/build/
 local.properties
 .idea/
 *.iml
+
+# Google Home SDK, unlocked during builds: never commit it unencrypted
+home-sdk/com/

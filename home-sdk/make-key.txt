@@ -1,0 +1,1 @@
+Trigger file for .github/workflows/home-sdk-key.yml (makes the key pair once).
