@@ -476,7 +476,7 @@ class MainActivity : AppCompatActivity() {
                 val chip = com.google.android.material.chip.Chip(this).apply {
                     setChipDrawable(com.google.android.material.chip.ChipDrawable.createFromAttributes(
                         this@MainActivity, null, 0, com.google.android.material.R.style.Widget_Material3_Chip_Filter))
-                    id = View.generateViewId(); this.text = text; isCheckable = true; isCheckedIconVisible = true
+                    this.id = View.generateViewId(); this.text = text; isCheckable = true; isCheckedIconVisible = true
                     isChecked = value == current
                     setOnClickListener { if (isChecked) pick(value) }
                 }
