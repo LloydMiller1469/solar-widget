@@ -268,6 +268,7 @@ adb shell am start -W -n $PKG/.MainActivity --ez smokeTest true --es open settin
 sleep 4
 tapText "Google Home" && sleep 2 && {
   shot GHomeSection
+  adb shell input swipe 160 520 160 220 400; sleep 1
   tapText "Connect Google Home"; sleep 8
   crashed "Google Home connect" && FAIL=1
   shot GHomeConnect
