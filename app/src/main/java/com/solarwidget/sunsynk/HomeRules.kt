@@ -8,7 +8,8 @@ import java.time.LocalTime
 import kotlin.math.roundToInt
 
 /** A device in the user's Google Home that turns on and off. */
-data class HomeDevice(val id: String, val name: String, val room: String, val isOn: Boolean?, val kind: String = "switch")
+data class HomeDevice(val id: String, val name: String, val room: String, val isOn: Boolean?, val kind: String = "switch",
+                      val reportedW: Double? = null)   // the device's own power reading, if it reports one to Google Home
 
 /** What the user set for one Google Home device. */
 data class DeviceRule(
@@ -155,11 +156,14 @@ object HomeRules {
     /** Check every 5 minutes (not 15) while rules could switch something: daytime, or a device is on. */
     fun fastChecksWanted(ctx: Context): Boolean {
         if (!GoogleHome.supported() || !ctx.homeConnected || ctx.homePaused || CrashLog.homeCrashed(ctx)) return false
-        val rules = rules(ctx).filter { it.enabled }
+        val all = rules(ctx)
+        val states = states(ctx)
+        // A device that's on (by its rules, a timer or by hand): check often, to see when it heats and how long.
+        if (all.any { states[it.id]?.isOn == true }) return true
+        val rules = all.filter { it.enabled }
         if (rules.isEmpty()) return false
         val hour = LocalTime.now().hour
-        val states = states(ctx)
-        return rules.any { r -> states[r.id]?.isOn == true || hour in (r.fromHour - 1) until maxOf(r.toHour, if (r.backup) r.backupHour + 1 else 0) }
+        return rules.any { r -> hour in (r.fromHour - 1) until maxOf(r.toHour, if (r.backup) r.backupHour + 1 else 0) }
     }
 
     // ---------- Deciding ----------
@@ -220,9 +224,9 @@ object HomeRules {
      * at most one device turns on per reading, so they don't all grab the same spare solar.
      */
     suspend fun run(ctx: Context, s: Snapshot, gridUp: Boolean?) {
-        if (!GoogleHome.supported() || !ctx.homeConnected || ctx.homePaused || CrashLog.homeCrashed(ctx)) return
-        val rules = rules(ctx).filter { it.enabled }
-        if (rules.isEmpty()) return
+        if (!GoogleHome.supported() || !ctx.homeConnected || CrashLog.homeCrashed(ctx)) return
+        val saved = rules(ctx)
+        if (saved.isEmpty()) return
         val devices = try { GoogleHome.devices(ctx).associateBy { it.id } } catch (e: Exception) {
             ctx.homeError = "Couldn't reach Google Home: ${e.message ?: "no answer"}"; return
         }
@@ -230,11 +234,18 @@ object HomeRules {
         val now = System.currentTimeMillis()
         val today = LocalDate.now().toString()
         val hour = LocalTime.now().hour
+        // What each device did since the last reading (heating, energy, solar share), rules or not.
+        runCatching { DeviceTracks.record(ctx, devices, saved, s, now) }
+        // Timers set to skip outages: paused in Google Home while the grid is off.
+        runCatching { HomeTimers.checkOutage(ctx, gridUp, devices) }
         val states = states(ctx)
+        val tracks = DeviceTracks.all(ctx)
         var turnedOn = false
-        for (r in rules) {
-            val d = devices[r.id] ?: continue
+        for (r0 in saved) {
+            val d = devices[r0.id] ?: continue
             val isOn = d.isOn ?: continue
+            // Rules use the measured element power once there is one.
+            val r = tracks[r0.id]?.measuredW?.takeIf { it > 0 }?.let { r0.copy(onSpareW = it) } ?: r0
             var st = states[r.id] ?: DeviceState()
             // Running time today, counted from what we saw last time (gaps over 30 minutes count as 30).
             var minutes = if (st.day == today) st.minutesToday else 0
@@ -244,13 +255,14 @@ object HomeRules {
             if (st.lastCommand != null && st.lastCommand != isOn && now - st.lastSwitchAt > 2 * 60_000L) {
                 st = st.copy(lastCommand = isOn, pausedUntil = now + PAUSE_AFTER_MANUAL)
             }
+            if (!r.enabled || ctx.homePaused) { states[r.id] = st; continue }
             val dec = decide(r, st, s, gridUp, now, hour, isOn, turnedOn, backupSkippedToday(ctx), LocalTime.now().let { it.hour * 60 + it.minute })
             if (dec.switchTo != null) {
                 try {
                     GoogleHome.set(ctx, r.id, dec.switchTo)
                     st = observe(st, dec.switchTo, now).copy(lastCommand = dec.switchTo, lastSwitchAt = now, reason = dec.reason)
                     if (dec.switchTo) turnedOn = true
-                    if (ctx.homeNotify) Alerts.notify(ctx, 40 + rules.indexOf(r), "${r.name} ${if (dec.switchTo) "on" else "off"}", dec.reason + ".")
+                    if (ctx.homeNotify) Alerts.notify(ctx, 40 + saved.indexOf(r0), "${r.name} ${if (dec.switchTo) "on" else "off"}", dec.reason + ".")
                 } catch (e: Exception) {
                     st = st.copy(reason = "Couldn't switch it: ${e.message ?: "no answer"}")
                 }

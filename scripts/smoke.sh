@@ -281,12 +281,23 @@ adb shell am force-stop $PKG
 adb shell am start -W -n $PKG/.MainActivity --ez smokeTest true --ez exampleHome true
 sleep 4
 adb shell input swipe 160 520 160 200 400; sleep 1; shot GHomeCard
+# Tap the geyser: its details (today, the last 7 days), then its timers and a new timer
+tapText "Geyser" && sleep 2 && {
+  crashed "device details" && FAIL=1
+  shot DeviceDetails
+  adb shell input swipe 160 560 160 160 400; sleep 1; shot DeviceDetailsLower
+  tapText "Timers" && sleep 2 && {
+    crashed "timers" && FAIL=1
+    shot Timers
+    tapText "Add timer" && sleep 2 && { crashed "new timer" && FAIL=1; shot TimerNew; adb shell input keyevent KEYCODE_BACK; sleep 1; }
+    adb shell input keyevent KEYCODE_BACK; sleep 1; }
+}
 adb shell am force-stop $PKG
 adb shell am start -W -n $PKG/.MainActivity --ez smokeTest true --ez exampleHome true --es open settings
 sleep 4
 tapText "Google Home" && sleep 2 && {
   adb shell input swipe 160 520 160 260 400; sleep 1; shot GHomeTrimmed
-  tapText "Geyser" && sleep 2 && {
+  tapText "Geyser" && sleep 2 && tapText "Rules" && sleep 2 && {
     crashed "device rules panel" && FAIL=1
     shot DeviceRules
     adb shell input swipe 160 560 160 160 400; sleep 1; shot DeviceRulesLower

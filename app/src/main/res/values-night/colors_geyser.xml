@@ -1,0 +1,13 @@
+<resources>
+    <color name="gs_off_bg">#FF3A3D37</color>
+    <color name="gs_off_fg">#FFC4C8BC</color>
+    <color name="gs_wait_bg">#FF4D3F00</color>
+    <color name="gs_wait_fg">#FFFFE08A</color>
+    <color name="gs_heat_bg">#FF6B2A00</color>
+    <color name="gs_heat_fg">#FFFFB68F</color>
+    <color name="gs_hot_bg">#FF0E4A28</color>
+    <color name="gs_hot_fg">#FF9EE7B0</color>
+    <color name="gs_on_track">#FF5A3D2C</color>
+    <color name="gs_measured_bg">#FF0E4A28</color>
+    <color name="gs_measured_fg">#FF9EE7B0</color>
+</resources>

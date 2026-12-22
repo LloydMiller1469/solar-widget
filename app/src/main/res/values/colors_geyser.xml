@@ -1,0 +1,15 @@
+<resources>
+    <!-- The geyser's icon: what it's doing at a glance -->
+    <color name="gs_off_bg">#FFE1E3DE</color>
+    <color name="gs_off_fg">#FF44483F</color>
+    <color name="gs_wait_bg">#FFFFE59A</color>
+    <color name="gs_wait_fg">#FF5A4600</color>
+    <color name="gs_heat_bg">#FFFFD0B5</color>
+    <color name="gs_heat_fg">#FF8A3300</color>
+    <color name="gs_hot_bg">#FFC3EFCB</color>
+    <color name="gs_hot_fg">#FF0B5A2E</color>
+    <!-- Today's timeline: on but already hot -->
+    <color name="gs_on_track">#FFE6C9B8</color>
+    <color name="gs_measured_bg">#FFC3EFCB</color>
+    <color name="gs_measured_fg">#FF0B5A2E</color>
+</resources>

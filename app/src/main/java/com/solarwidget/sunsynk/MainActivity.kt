@@ -184,6 +184,20 @@ class MainActivity : AppCompatActivity() {
                 "ex-geyser" to DeviceState(isOn = true, day = today, minutesToday = 85, onSince = now - 40 * 60_000L,
                     periods = "09:40–10:25", reason = "Battery 92% with 3.4 kW spare solar"),
                 "ex-pump" to DeviceState(isOn = false, day = today)))
+            // What the geyser did today and this week, and two timers, for the details panel.
+            val nowMin = java.time.LocalTime.now().let { it.hour * 60 + it.minute }.coerceAtLeast(150)
+            DeviceTracks.saveAll(this, mapOf("ex-geyser" to DeviceTrack(day = today, wasOn = true, heating = true,
+                hotAt = now - 50 * 60_000L, lastLoadW = 3400.0, lastAt = now - 5 * 60_000L, lastPowerW = 2900.0, measuredW = 2900, samples = 3,
+                onMin = 85.0, heatMin = 80.0, wh = 3870.0, solarWh = 3870.0, onStart = nowMin - 20, heatStart = nowMin - 20,
+                onSegs = "${nowMin - 110}-${nowMin - 65}", heatSegs = "${nowMin - 110}-${nowMin - 70}")))
+            val hist = mutableMapOf<String, DayStat>()
+            listOf(84 to 12, 126 to 54, 72 to 0, 108 to 18, 144 to 96, 96 to 6).forEachIndexed { i, (heat, grid) ->
+                val wh = heat * 2900 / 60
+                hist[LocalDate.now().minusDays((6 - i).toLong()).toString()] = DayStat(heat + 10, heat, wh, wh * (heat - grid) / heat, false)
+            }
+            DeviceTracks.saveHistory(this, mapOf("ex-geyser" to hist))
+            HomeTimers.save(this, listOf(HomeTimer("ex-t1", "ex-geyser", 5 * 60, 6 * 60, 0b0011111),
+                HomeTimer("ex-t2", "ex-geyser", 21 * 60, 21 * 60 + 30, 0b1100000, skipOutage = false, enabled = false)))
         }
         // Store screenshots: a tidy, believable late morning, in the app's own green.
         val store = intent.getBooleanExtra("storeShots", false)
@@ -357,7 +371,7 @@ class MainActivity : AppCompatActivity() {
                         setOnTouchListener { _, e -> if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) helper?.startDrag(h); false }
                     }
                     row.findViewById<View>(R.id.hdLine).visibility = if (pos == order.lastIndex) View.GONE else View.VISIBLE
-                    row.setOnClickListener { openDeviceRules(r.id) }
+                    row.setOnClickListener { openDeviceDetails(r.id) }
                 }
             }
             recycler.adapter = adapter
@@ -453,8 +467,13 @@ class MainActivity : AppCompatActivity() {
     private fun stopGHome() {
         MaterialAlertDialogBuilder(this)
             .setTitle("Stop using Google Home?")
-            .setMessage("Solar Glance stops switching your devices and forgets their rules. To remove its access completely, open the Google Home app, go to Settings and remove Solar Glance from the apps that can use your home.")
-            .setPositiveButton("Stop using") { _, _ -> HomeRules.clear(this); renderGHome(); renderSummaries(); renderHomeDevices() }
+            .setMessage("Solar Glance stops switching your devices, forgets their rules and removes its timers from Google Home. To remove its access completely, open the Google Home app, go to Settings and remove Solar Glance from the apps that can use your home.")
+            .setPositiveButton("Stop using") { _, _ ->
+                lifecycleScope.launch {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { HomeTimers.deleteAll(this@MainActivity) } }
+                    HomeRules.clear(this@MainActivity); renderGHome(); renderSummaries(); renderHomeDevices()
+                }
+            }
             .setNegativeButton("Cancel", null)
             .show()
     }
@@ -493,7 +512,9 @@ class MainActivity : AppCompatActivity() {
         val powers = if (r.isGeyser) listOf("2 kW" to 2000, "3 kW" to 3000, "4 kW" to 4000)
             else listOf("0.5 kW" to 500, "1 kW" to 1000, "2 kW" to 2000, "3 kW" to 3000)
         val note = v.findViewById<TextView>(R.id.drPowerNote)
-        fun noteText() { note.text = "Turns on with ${kw(r.powerW)} of spare solar" }
+        val measuredW = DeviceTracks.get(this, id)?.measuredW ?: 0
+        fun noteText() { note.text = if (measuredW > 0) "Measured at ${DeviceTracks.kw(measuredW)}, so it turns on with that much spare solar. " +
+            "Your choice is used until it's measured." else "Turns on with ${kw(r.powerW)} of spare solar" }
         noteText()
         choices(R.id.drPower, powers, r.powerW, kw) { r = r.copy(onSpareW = it); noteText(); save() }
         v.findViewById<TextView>(R.id.drPowerTitle).text = if (r.isGeyser) "Geyser" else "Device"
@@ -544,28 +565,26 @@ class MainActivity : AppCompatActivity() {
         d.show()
     }
 
-    /** The "Your home" card on Home: every shared device with an on/off switch, and what its rules are doing. */
+    /** The "Your home" card on Home: every shared device with an on/off switch, and what it's doing. */
     private fun renderHomeDevices() {
         val card = findViewById<View>(R.id.homeDevicesCard) ?: return
         val list = findViewById<LinearLayout>(R.id.homeDevicesList)
         val rules = if (GoogleHome.supported() && ghConnected && !CrashLog.homeCrashed(this)) HomeRules.rules(this) else emptyList()
         card.visibility = if (rules.isEmpty()) View.GONE else View.VISIBLE
+        glows.forEach { it.cancel() }; glows.clear()
         list.removeAllViews()
         val states = HomeRules.states(this)
+        val tracks = DeviceTracks.all(this)
         val paused = with(HomeRules) { homePaused }
         rules.forEachIndexed { i, r ->
             val st = states[r.id]
+            val t = tracks[r.id]
             val row = LayoutInflater.from(this).inflate(R.layout.item_home_device, list, false)
             row.findViewById<ImageView>(R.id.hdIcon).setImageResource(ghIcon(r.kind))
             row.findViewById<TextView>(R.id.hdName).text = r.name
-            val state = when (st?.isOn) { true -> "On"; false -> "Off"; else -> "Not known yet" }
-            row.findViewById<TextView>(R.id.hdSub).text = when {
-                !r.enabled -> listOfNotNull(state, r.room.ifBlank { null }, "Tap to add rules").joinToString(" · ")
-                paused -> "$state · all rules paused"
-                else -> listOfNotNull(state, st?.reason?.ifBlank { null }).joinToString(" · ")
-            }
-            if (st?.isOn == true) row.findViewById<View>(R.id.hdIconBg).backgroundTintList =
-                ColorStateList.valueOf(MaterialColors.getColor(row, com.google.android.material.R.attr.colorTertiaryContainer))
+            val look = DeviceTracks.look(r, st, t, paused)
+            paintLook(row.findViewById(R.id.hdIconBg), row.findViewById(R.id.hdIcon), look, true)
+            row.findViewById<TextView>(R.id.hdSub).text = deviceLine(r, st, t, look, paused)
             val sw = row.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.hdSwitch)
             sw.isChecked = st?.isOn == true
             sw.setOnCheckedChangeListener { b, on ->
@@ -579,10 +598,370 @@ class MainActivity : AppCompatActivity() {
                     renderHomeDevices()
                 }
             }
-            row.setOnClickListener { openDeviceRules(r.id) }
+            row.setOnClickListener { openDeviceDetails(r.id) }
             if (i == rules.lastIndex) row.findViewById<View>(R.id.hdLine).visibility = View.GONE
             list.addView(row)
         }
+    }
+
+    private val glows = ArrayList<android.animation.Animator>()
+
+    /** The icon's colours for what the device is doing; a soft glow that breathes while a geyser heats. */
+    private fun paintLook(bg: View, icon: ImageView, look: DeviceTracks.Look, glow: Boolean) {
+        val (b, f) = when (look) {
+            DeviceTracks.Look.OFF -> R.color.gs_off_bg to R.color.gs_off_fg
+            DeviceTracks.Look.WAITING -> R.color.gs_wait_bg to R.color.gs_wait_fg
+            DeviceTracks.Look.HEATING -> R.color.gs_heat_bg to R.color.gs_heat_fg
+            DeviceTracks.Look.HOT -> R.color.gs_hot_bg to R.color.gs_hot_fg
+            DeviceTracks.Look.ON -> 0 to 0
+        }
+        if (look == DeviceTracks.Look.ON) {
+            bg.background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(MaterialColors.getColor(bg, com.google.android.material.R.attr.colorTertiaryContainer)) }
+            icon.imageTintList = ColorStateList.valueOf(MaterialColors.getColor(bg, com.google.android.material.R.attr.colorOnTertiaryContainer))
+            return
+        }
+        val bgc = getColor(b)
+        val shape = android.graphics.drawable.GradientDrawable().apply { this.shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(bgc) }
+        bg.backgroundTintList = null
+        bg.background = shape
+        icon.imageTintList = ColorStateList.valueOf(getColor(f))
+        if (look == DeviceTracks.Look.HEATING && glow) {
+            // A ring of the same colour around it, fading in and out.
+            val ringColor = { a: Int -> androidx.core.graphics.ColorUtils.setAlphaComponent(getColor(f), a) }
+            shape.setStroke((3 * dp).toInt(), ringColor(70))
+            if (Motion.on()) {
+                val anim = android.animation.ValueAnimator.ofInt(30, 120).apply {
+                    duration = 1400; repeatMode = android.animation.ValueAnimator.REVERSE; repeatCount = android.animation.ValueAnimator.INFINITE
+                    addUpdateListener { shape.setStroke((3 * dp).toInt(), ringColor(it.animatedValue as Int)) }
+                    start()
+                }
+                glows += anim
+            }
+        }
+    }
+
+    /** One line under a device's name on Home: what it's doing, today's heating, and what the rules are up to. */
+    private fun deviceLine(r: DeviceRule, st: DeviceState?, t: DeviceTrack?, look: DeviceTracks.Look, paused: Boolean): String {
+        val today = LocalDate.now().toString()
+        val tt = t?.takeIf { it.day == today }
+        val snap = prefs.snapshot
+        val onSolar = snap != null && !(snap.importing && kotlin.math.abs(snap.gridW) > 300) && !(snap.discharging && kotlin.math.abs(snap.battW) > 300)
+        val heatToday = tt?.heatMin?.takeIf { it >= 1 }?.let { "${DeviceTracks.dur(it)} today" }
+        return when (look) {
+            DeviceTracks.Look.HEATING -> listOfNotNull("Heating", if (onSolar) "on solar" else "partly battery or grid", heatToday).joinToString(" · ")
+            DeviceTracks.Look.HOT -> listOfNotNull("Hot", tt?.hotAt?.takeIf { it > 0 }?.let { "element off since ${DeviceTracks.hm(it)}" }, heatToday).joinToString(" · ")
+            DeviceTracks.Look.WAITING -> listOfNotNull("Waiting for sun", heatToday).joinToString(" · ")
+            else -> {
+                val state = when (st?.isOn) { true -> "On"; false -> "Off"; else -> "Not known yet" }
+                val hot = if (r.isGeyser && st?.isOn == false) tt?.hotAt?.takeIf { it > 0 }?.let { "hot at ${DeviceTracks.hm(it)}" } else null
+                when {
+                    !r.enabled -> listOfNotNull(state, hot, r.room.ifBlank { null }).joinToString(" · ")
+                    paused -> listOfNotNull(state, hot, "all rules paused").joinToString(" · ")
+                    else -> listOfNotNull(state, hot, st?.reason?.ifBlank { null }).joinToString(" · ")
+                }
+            }
+        }
+    }
+
+    /** A device's day and week: status, figures, today's timeline and the last 7 days. */
+    private fun openDeviceDetails(id: String) {
+        val r = HomeRules.rules(this).firstOrNull { it.id == id } ?: return
+        val st = HomeRules.states(this)[id]
+        val t = DeviceTracks.get(this, id)?.takeIf { it.day == LocalDate.now().toString() }
+        val paused = with(HomeRules) { homePaused }
+        val look = DeviceTracks.look(r, st, t, paused)
+        val v = LayoutInflater.from(this).inflate(R.layout.sheet_device_details, null)
+        paintLook(v.findViewById(R.id.ddIconBg), v.findViewById<ImageView>(R.id.ddIcon).apply { setImageResource(ghIcon(r.kind)) }, look, false)
+        v.findViewById<TextView>(R.id.ddName).text = r.name
+        val power = DeviceTracks.powerW(DeviceTracks.get(this, id), r.powerW)
+        val measured = (DeviceTracks.get(this, id)?.measuredW ?: 0) > 0
+        val reported = t?.reported == true
+        v.findViewById<TextView>(R.id.ddSub).text = listOfNotNull(r.room.ifBlank { null },
+            "${if (r.isGeyser) "element" else "uses"} ${if (measured) "" else "about "}${DeviceTracks.kw(power)}").joinToString(" · ")
+
+        // Status line, in the icon's colours.
+        val nowMin = java.time.LocalTime.now().let { it.hour * 60 + it.minute }
+        val timers = HomeTimers.forDevice(this, id)
+        val timerNow = timers.any { it.enabled && !it.pausedForOutage && it.activeNow() }
+        val by = when { timerNow -> " · timer"; r.enabled && !paused -> " · rules on"; else -> "" }
+        val snap = prefs.snapshot
+        val onSolar = snap != null && !(snap.importing && kotlin.math.abs(snap.gridW) > 300) && !(snap.discharging && kotlin.math.abs(snap.battW) > 300)
+        val status = v.findViewById<TextView>(R.id.ddStatus)
+        status.text = when (look) {
+            DeviceTracks.Look.HEATING -> (if (onSolar) "Heating on spare solar" else "Heating, partly from the battery or grid") +
+                (t?.heatStart?.takeIf { it >= 0 }?.let { " since ${HomeTimer.hm(it)}" } ?: "") + by
+            DeviceTracks.Look.HOT -> "Hot" + (t?.hotAt?.takeIf { it > 0 }?.let { ": the element switched off at ${DeviceTracks.hm(it)}" } ?: "") + " · still on$by"
+            DeviceTracks.Look.WAITING -> "Waiting for spare solar" + by
+            DeviceTracks.Look.ON -> "On" + (t?.onStart?.takeIf { it >= 0 }?.let { " since ${HomeTimer.hm(it)}" } ?: "") + by
+            DeviceTracks.Look.OFF -> listOfNotNull("Off", if (r.isGeyser) t?.hotAt?.takeIf { it > 0 }?.let { "hot at ${DeviceTracks.hm(it)}" } else null,
+                nextTimerText(timers)).joinToString(" · ")
+        }
+        val (sb, sf) = when (look) {
+            DeviceTracks.Look.OFF -> getColor(R.color.gs_off_bg) to getColor(R.color.gs_off_fg)
+            DeviceTracks.Look.WAITING -> getColor(R.color.gs_wait_bg) to getColor(R.color.gs_wait_fg)
+            DeviceTracks.Look.HEATING -> getColor(R.color.gs_heat_bg) to getColor(R.color.gs_heat_fg)
+            DeviceTracks.Look.HOT -> getColor(R.color.gs_hot_bg) to getColor(R.color.gs_hot_fg)
+            DeviceTracks.Look.ON -> MaterialColors.getColor(v, com.google.android.material.R.attr.colorTertiaryContainer) to
+                MaterialColors.getColor(v, com.google.android.material.R.attr.colorOnTertiaryContainer)
+        }
+        status.background = android.graphics.drawable.GradientDrawable().apply { setColor(sb); cornerRadius = 14 * dp }
+        status.setTextColor(sf)
+
+        // Where the figures come from.
+        val src = v.findViewById<TextView>(R.id.ddSource)
+        val (cb, cf) = if (reported) getColor(R.color.gs_measured_bg) to getColor(R.color.gs_measured_fg)
+            else MaterialColors.getColor(v, com.google.android.material.R.attr.colorSurfaceContainerHighest) to
+                MaterialColors.getColor(v, com.google.android.material.R.attr.colorOnSurfaceVariant)
+        src.text = if (reported) "Measured by the device" else "Estimated from your inverter"
+        src.setTextColor(cf)
+        src.background = android.graphics.drawable.GradientDrawable().apply { setColor(cb); cornerRadius = 14 * dp }
+        src.setCompoundDrawablesRelative(androidx.core.content.ContextCompat.getDrawable(this,
+            if (reported) R.drawable.ic_check else R.drawable.ic_info)?.mutate()?.apply {
+                setBounds(0, 0, (16 * dp).toInt(), (16 * dp).toInt()); setTint(cf) }, null, null, null)
+        src.setOnClickListener {
+            MaterialAlertDialogBuilder(this).setTitle(if (reported) "Measured by the device" else "Estimated from your inverter")
+                .setMessage(if (reported) "${r.name} reports its own power to Google Home, so its heating time and energy are measured. " +
+                        "How much came from solar is still worked out from your inverter's readings."
+                    else "Solar Glance works these out from your inverter's readings every few minutes. " +
+                        (if (r.isGeyser) "When the geyser switches on, your home's use jumps by about the element's power; when the thermostat cuts out, it drops again. " else "") +
+                        "Something else switching at the same moment can throw a reading off, so treat them as close estimates.\n\n" +
+                        "If a device reports its own power to Google Home, Solar Glance uses that instead.")
+                .setPositiveButton("OK", null).show()
+        }
+
+        // Figures.
+        val word = if (reported) "measured" else "estimated"
+        fun tile(tileId: Int, label: String, value: String, sub: String, color: Int? = null) {
+            val tl = v.findViewById<View>(tileId)
+            tl.findViewById<TextView>(R.id.stLabel).text = label
+            tl.findViewById<TextView>(R.id.stValue).apply { text = value; color?.let { setTextColor(it) } }
+            tl.findViewById<TextView>(R.id.stSub).text = sub
+        }
+        val onMin = t?.onMin ?: 0.0
+        val heatMin = t?.heatMin ?: 0.0
+        val wh = t?.wh ?: 0.0
+        if (r.isGeyser) tile(R.id.ddTile1, "Heated today", DeviceTracks.dur(heatMin), "on for ${DeviceTracks.dur(onMin)}")
+        else tile(R.id.ddTile1, "On today", DeviceTracks.dur(onMin), t?.segments(false, nowMin)?.size?.let { n -> "$n run${if (n == 1) "" else "s"}" } ?: "not yet")
+        tile(R.id.ddTile2, "Energy", if (wh > 0) DeviceTracks.kwh(wh) else "0 kWh", word)
+        tile(R.id.ddTile3, "From solar", if (wh > 0) "${(t!!.solarWh / wh * 100).roundToInt()}%" else "–", if (wh > 0) word else "today",
+            getColor(R.color.text_solar))
+        tile(R.id.ddTile4, if (r.isGeyser) "Element" else "Power", DeviceTracks.kw(power),
+            when { reported -> "measured by the device"; measured -> "measured from home use"; else -> "your setting" },
+            MaterialColors.getColor(v, androidx.appcompat.R.attr.colorPrimary))
+
+        // Today's timeline.
+        val heatColor = getColor(R.color.gs_heat_fg)
+        val onColor = if (r.isGeyser) getColor(R.color.gs_on_track) else MaterialColors.getColor(v, androidx.appcompat.R.attr.colorPrimary)
+        v.findViewById<DeviceTimelineView>(R.id.ddTimeline).set(t?.segments(false, nowMin).orEmpty(),
+            if (r.isGeyser) t?.segments(true, nowMin).orEmpty() else emptyList(), nowMin, onColor, heatColor)
+        fun legend(box: LinearLayout, items: List<Pair<Int, String>>) {
+            items.forEach { (c, label) ->
+                box.addView(TextView(this).apply {
+                    text = label
+                    setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodySmall)
+                    setTextColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant))
+                    compoundDrawablePadding = (6 * dp).toInt()
+                    setCompoundDrawablesRelative(android.graphics.drawable.GradientDrawable().apply { setColor(c); cornerRadius = 3 * dp
+                        setBounds(0, 0, (10 * dp).toInt(), (10 * dp).toInt()) }, null, null, null)
+                    setPadding(0, 0, (16 * dp).toInt(), 0)
+                })
+            }
+        }
+        legend(v.findViewById(R.id.ddTodayLegend), if (r.isGeyser) listOf(heatColor to "Heating", onColor to "On, already hot") else listOf(onColor to "On"))
+        v.findViewById<TextView>(R.id.ddTodayNote).text = when {
+            t == null || onMin < 0.5 && st?.isOn != true -> if (r.isGeyser) "Not heated yet today" else "Not on yet today"
+            !r.isGeyser -> HomeRules.todayText(st) ?: ""
+            else -> listOfNotNull(t.hotAt.takeIf { it > 0 }?.let { "Hot at ${DeviceTracks.hm(it)}" },
+                if (t.heating && t.heatStart >= 0 && t.hotAt > 0) "heating again since ${HomeTimer.hm(t.heatStart)}" else null,
+                if (t.hotAt == 0L && t.heating) "Heating, not hot yet" else null).joinToString(" · ")
+        }
+
+        // The last 7 days.
+        val week = DeviceTracks.week(this, id)
+        val names = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+        val days = week.mapIndexed { i, (d, s) ->
+            val m = (if (r.isGeyser) s?.heatMin else s?.onMin)?.toDouble() ?: 0.0
+            Triple(if (i == week.lastIndex) "Today" else names[d.dayOfWeek.value - 1], m,
+                if ((s?.wh ?: 0) > 0) s!!.solarWh.toDouble() / s.wh else Double.NaN)
+        }
+        v.findViewById<DeviceWeekView>(R.id.ddWeek).set(days, getColor(R.color.chart_solar), getColor(R.color.chart_grid))
+        legend(v.findViewById(R.id.ddWeekLegend), listOf(getColor(R.color.chart_solar) to "Solar", getColor(R.color.chart_grid) to "Battery or grid"))
+        val totalMin = days.sumOf { it.second }
+        val totalWh = week.sumOf { it.second?.wh ?: 0 }
+        val solarWh = week.sumOf { it.second?.solarWh ?: 0 }
+        v.findViewById<TextView>(R.id.ddWeekSum).text = when {
+            week.count { it.second != null } <= 1 -> "Fills in day by day"
+            else -> listOfNotNull("%.1f h %s".format(totalMin / 60, if (r.isGeyser) "heating" else "on"),
+                if (totalWh > 0) "${(solarWh * 100.0 / totalWh).roundToInt()}% solar" else null).joinToString(" · ")
+        }
+
+        val d = panel(v)
+        v.findViewById<View>(R.id.ddClose).setOnClickListener { d.dismiss() }
+        v.findViewById<View>(R.id.ddRules).setOnClickListener { d.dismiss(); openDeviceRules(id) }
+        v.findViewById<View>(R.id.ddTimers).setOnClickListener { d.dismiss(); openTimers(id) }
+        d.show()
+    }
+
+    /** "next timer 05:00 Mon", or null without timers. */
+    private fun nextTimerText(timers: List<HomeTimer>): String? {
+        val now = java.time.LocalDateTime.now()
+        val names = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+        var best: java.time.LocalDateTime? = null
+        for (tm in timers.filter { it.enabled }) for (back in 0..7) {
+            val day = now.toLocalDate().plusDays(back.toLong())
+            if (tm.days and (1 shl (day.dayOfWeek.value - 1)) == 0) continue
+            val at = day.atTime(tm.onMin / 60 % 24, tm.onMin % 60)
+            if (at.isAfter(now)) { if (best == null || at.isBefore(best)) best = at; break }
+        }
+        return best?.let { "next timer ${HomeTimer.hm(it.hour * 60 + it.minute)}${if (it.toLocalDate() == now.toLocalDate()) "" else " " + names[it.dayOfWeek.value - 1]}" }
+    }
+
+    /** A device's timers: each with its own switch; tap one to change it. */
+    private fun openTimers(id: String) {
+        val r = HomeRules.rules(this).firstOrNull { it.id == id } ?: return
+        val v = LayoutInflater.from(this).inflate(R.layout.sheet_timers, null)
+        v.findViewById<TextView>(R.id.tmDevice).text = r.name
+        val list = v.findViewById<LinearLayout>(R.id.tmList)
+        val err = v.findViewById<TextView>(R.id.tmError)
+        fun showError(m: String?) { err.text = m; err.visibility = if (m == null) View.GONE else View.VISIBLE }
+        lateinit var fill: () -> Unit
+        fill = {
+            list.removeAllViews()
+            val timers = HomeTimers.forDevice(this, id)
+            v.findViewById<View>(R.id.tmCard).visibility = if (timers.isEmpty()) View.GONE else View.VISIBLE
+            v.findViewById<View>(R.id.tmEmpty).visibility = if (timers.isEmpty()) View.VISIBLE else View.GONE
+            timers.forEachIndexed { i, tm ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
+                    setPadding((16 * dp).toInt(), (12 * dp).toInt(), (12 * dp).toInt(), (12 * dp).toInt())
+                    background = androidx.core.content.ContextCompat.getDrawable(context, android.util.TypedValue().also {
+                        theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true) }.resourceId)
+                }
+                val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                col.addView(tv(tm.times, com.google.android.material.R.style.TextAppearance_Material3_TitleLarge))
+                col.addView(tv(tm.daysText, com.google.android.material.R.style.TextAppearance_Material3_BodyMedium,
+                    com.google.android.material.R.attr.colorOnSurfaceVariant))
+                val sub = when { tm.pausedForOutage -> "Paused: the grid is off"; tm.skipOutage -> "Skips during outages"; else -> null }
+                sub?.let { col.addView(tv(it, com.google.android.material.R.style.TextAppearance_Material3_LabelMedium,
+                    androidx.appcompat.R.attr.colorPrimary, 2)) }
+                row.addView(col, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(com.google.android.material.materialswitch.MaterialSwitch(this).apply {
+                    isChecked = tm.enabled
+                    contentDescription = "${tm.times} on or off"
+                    setOnCheckedChangeListener { b, on ->
+                        b.isEnabled = false
+                        lifecycleScope.launch {
+                            try {
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { HomeTimers.setEnabled(this@MainActivity, tm, on) }
+                                showError(null)
+                            } catch (e: Exception) { showError("Couldn't change it in Google Home: ${e.message ?: "no answer"}") }
+                            fill()
+                        }
+                    }
+                })
+                row.setOnClickListener { openTimerEdit(id, tm) { fill() } }
+                list.addView(row)
+                if (i < timers.lastIndex) list.addView(View(this).apply {
+                    setBackgroundColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorOutlineVariant))
+                }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (1 * dp).toInt()).apply { marginStart = (16 * dp).toInt() })
+            }
+        }
+        fill()
+        val d = panel(v)
+        v.findViewById<View>(R.id.tmClose).setOnClickListener { d.dismiss() }
+        v.findViewById<View>(R.id.tmAdd).setOnClickListener { openTimerEdit(id, null) { fill() } }
+        d.setOnDismissListener { renderHomeDevices() }
+        d.show()
+    }
+
+    /** A new timer, or a change to one: big times, day buttons, skip during outages. Saved in Google Home. */
+    private fun openTimerEdit(deviceId: String, existing: HomeTimer?, done: () -> Unit) {
+        val v = LayoutInflater.from(this).inflate(R.layout.sheet_timer_edit, null)
+        var tm = existing ?: HomeTimer(java.util.UUID.randomUUID().toString(), deviceId, 5 * 60, 6 * 60)
+        v.findViewById<TextView>(R.id.teTitle).text = if (existing == null) "New timer" else "Change timer"
+        val onText = v.findViewById<TextView>(R.id.teOnText)
+        val offText = v.findViewById<TextView>(R.id.teOffText)
+        val err = v.findViewById<TextView>(R.id.teError)
+        fun showError(m: String?) { err.text = m; err.visibility = if (m == null) View.GONE else View.VISIBLE }
+        fun times() { onText.text = HomeTimer.hm(tm.onMin); offText.text = HomeTimer.hm(tm.offMin) }
+        times()
+        fun pick(min: Int, set: (Int) -> Unit) {
+            val picker = com.google.android.material.timepicker.MaterialTimePicker.Builder()
+                .setTimeFormat(com.google.android.material.timepicker.TimeFormat.CLOCK_24H)
+                .setHour(min / 60 % 24).setMinute(min % 60)
+                .setInputMode(com.google.android.material.timepicker.MaterialTimePicker.INPUT_MODE_CLOCK).build()
+            picker.addOnPositiveButtonClickListener { set(picker.hour * 60 + picker.minute); times() }
+            picker.show(supportFragmentManager, "timer")
+        }
+        v.findViewById<View>(R.id.teOn).setOnClickListener { pick(tm.onMin) { m -> tm = tm.copy(onMin = m) } }
+        v.findViewById<View>(R.id.teOff).setOnClickListener { pick(tm.offMin) { m -> tm = tm.copy(offMin = m) } }
+
+        // Day buttons: round, filled when chosen.
+        val daysBox = v.findViewById<LinearLayout>(R.id.teDays)
+        val letters = listOf("M", "T", "W", "T", "F", "S", "S")
+        val full = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+        fun paintDays() {
+            for (i in 0..6) {
+                val b = daysBox.getChildAt(i * 2) as TextView
+                val on = tm.days and (1 shl i) != 0
+                b.background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    if (on) setColor(MaterialColors.getColor(b, androidx.appcompat.R.attr.colorPrimary))
+                    else { setColor(Color.TRANSPARENT); setStroke((1 * dp).toInt(), MaterialColors.getColor(b, com.google.android.material.R.attr.colorOutline)) }
+                }
+                b.setTextColor(MaterialColors.getColor(b, if (on) com.google.android.material.R.attr.colorOnPrimary else com.google.android.material.R.attr.colorOnSurface))
+                b.contentDescription = "${full[i]}, ${if (on) "on" else "off"}"
+            }
+        }
+        for (i in 0..6) {
+            if (i > 0) daysBox.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+            daysBox.addView(TextView(this).apply {
+                text = letters[i]; gravity = android.view.Gravity.CENTER
+                setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_LabelLarge)
+                setOnClickListener { tm = tm.copy(days = tm.days xor (1 shl i)); paintDays() }
+            }, LinearLayout.LayoutParams((40 * dp).toInt(), (40 * dp).toInt()))
+        }
+        paintDays()
+        v.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.teSkip).apply {
+            isChecked = tm.skipOutage; setOnCheckedChangeListener { _, on -> tm = tm.copy(skipOutage = on) } }
+
+        val d = panel(v)
+        v.findViewById<View>(R.id.teClose).setOnClickListener { d.dismiss() }
+        val save = v.findViewById<MaterialButton>(R.id.teSave)
+        save.setOnClickListener {
+            when {
+                tm.days == 0 -> { showError("Choose at least one day."); return@setOnClickListener }
+                tm.onMin == tm.offMin -> { showError("The on and off times are the same."); return@setOnClickListener }
+            }
+            showError(null)
+            save.isEnabled = false; save.text = "Saving in Google Home…"
+            lifecycleScope.launch {
+                try {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { HomeTimers.saveTimer(this@MainActivity, tm.copy(enabled = true)) }
+                    d.dismiss(); done()
+                } catch (e: Exception) {
+                    showError(e.message ?: "Google Home didn't answer. Try again.")
+                    save.isEnabled = true; save.text = "Save timer"
+                }
+            }
+        }
+        if (existing != null) v.findViewById<View>(R.id.teDelete).apply {
+            visibility = View.VISIBLE
+            setOnClickListener {
+                MaterialAlertDialogBuilder(this@MainActivity).setTitle("Delete this timer?")
+                    .setMessage("${existing.times}, ${existing.daysText}. It's removed from Google Home too.")
+                    .setPositiveButton("Delete") { _, _ ->
+                        lifecycleScope.launch {
+                            try {
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { HomeTimers.delete(this@MainActivity, existing) }
+                                d.dismiss(); done()
+                            } catch (e: Exception) { showError("Couldn't delete it in Google Home: ${e.message ?: "no answer"}") }
+                        }
+                    }.setNegativeButton("Cancel", null).show()
+            }
+        }
+        d.show()
     }
 
     // ---------------- Spring motion ----------------
