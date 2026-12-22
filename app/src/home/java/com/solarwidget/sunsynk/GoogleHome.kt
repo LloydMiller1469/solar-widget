@@ -92,20 +92,34 @@ object GoogleHome {
         return result.status == PermissionsResultStatus.SUCCESS
     }
 
-    /** Every shared device that turns on and off, with its room and whether it's on now. */
+    /**
+     * Every shared device that turns on and off, with its room and whether it's on now.
+     * Also saves a one-line note of everything Google shared (each device and its kind), so the
+     * Google Home section can show what came through when a device doesn't appear.
+     */
     suspend fun devices(ctx: Context): List<HomeDevice> {
         if (!supported()) return emptyList()
         val out = ArrayList<HomeDevice>()
+        val seen = ArrayList<String>()
         withTimeout(30_000) {
-            for (structure in client(ctx).structures().first()) {
+            val structures = client(ctx).structures().first()
+            if (structures.isEmpty()) seen += "no homes"
+            for (structure in structures) {
                 val roomOf = HashMap<String, String>()
-                for (room in structure.rooms().first()) for (d in room.devices().first()) roomOf[d.id.id] = room.name
-                for (device in structure.devices().first()) {
-                    val onOff = device.types().first().flatMap { it.traits() }.filterIsInstance<OnOff>().firstOrNull() ?: continue
-                    out += HomeDevice(device.id.id, device.name, roomOf[device.id.id].orEmpty(), onOff.onOff)
+                runCatching { for (room in structure.rooms().first()) for (d in room.devices().first()) roomOf[d.id.id] = room.name }
+                val all = structure.devices().first()
+                if (all.isEmpty()) seen += "${structure.name}: no devices"
+                for (device in all) {
+                    val types = runCatching { device.types().first() }.getOrDefault(emptySet())
+                    val kinds = types.joinToString("/") { it.javaClass.simpleName.removeSuffix("Device").removeSuffix("Impl") }.ifBlank { "unknown" }
+                    val onOff = types.flatMap { it.traits() }.filterIsInstance<OnOff>().firstOrNull()
+                    seen += "${device.name} (${kinds}${if (onOff == null) ", no on/off" else ""})"
+                    if (onOff != null) out += HomeDevice(device.id.id, device.name, roomOf[device.id.id].orEmpty(), onOff.onOff)
                 }
             }
         }
+        ctx.getSharedPreferences("google_home", Context.MODE_PRIVATE).edit()
+            .putString("shared", seen.joinToString(", ")).apply()
         return out.distinctBy { it.id }.sortedBy { it.name.lowercase() }
     }
 

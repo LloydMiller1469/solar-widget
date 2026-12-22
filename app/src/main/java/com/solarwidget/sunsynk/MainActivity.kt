@@ -299,6 +299,10 @@ class MainActivity : AppCompatActivity() {
         val states = HomeRules.states(this)
         box.addView(ghSmall(if (rules.isEmpty()) "Connected. No devices that turn on and off are shared yet: tap Choose devices." else
             "Connected. Tap a device to set when it switches.", 0))
+        // What Google actually shared, so a missing device can be explained.
+        if (rules.isEmpty()) getSharedPreferences("google_home", MODE_PRIVATE).getString("shared", null)?.let {
+            box.addView(ghSmall("Google shared: $it"))
+        }
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(MaterialColors.getColor(this@MainActivity, com.google.android.material.R.attr.colorSurface, Color.WHITE)); cornerRadius = 16 * dp } }
@@ -325,7 +329,7 @@ class MainActivity : AppCompatActivity() {
         buttons.addView(ghButton("Stop using", false) { stopGHome() }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
             LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = (8 * dp).toInt() })
         box.addView(buttons)
-        box.addView(ghSmall("Rules run each time the app gets a new reading (every ${prefs.intervalMinutes} minutes). A device won't switch again within 15 minutes, and if you switch it yourself the rules wait 2 hours."))
+        box.addView(ghSmall("Build ${runCatching { packageManager.getPackageInfo(packageName, 0).let { androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it) } }.getOrDefault(0L)}. Rules run each time the app gets a new reading (every ${prefs.intervalMinutes} minutes). A device won't switch again within 15 minutes, and if you switch it yourself the rules wait 2 hours."))
     }
 
     private var ghRegistered = false
@@ -371,7 +375,9 @@ class MainActivity : AppCompatActivity() {
                     HomeRules.sync(this@MainActivity, devices)
                     with(HomeRules) { this@MainActivity.homeError = null }
                 }
-            } catch (e: Exception) { }
+            } catch (e: Exception) {
+                with(HomeRules) { this@MainActivity.homeError = "Couldn't read your devices: ${e.javaClass.simpleName}${e.message?.let { ": $it" } ?: ""}" }
+            }
             renderGHome(); renderSummaries(); renderHomeDevices()
         }
     }
