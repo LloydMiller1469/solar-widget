@@ -37,6 +37,19 @@ jobs:
             -out "$RUNNER_TEMP/release.jks" -pass env:SIGNING_PASSPHRASE
           echo "SIGNING_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
 
+      # Google's Home APIs SDK isn't on a public Maven server, so it's stored encrypted (see home-sdk/README.md).
+      - name: Unlock Google Home SDK
+        env:
+          SIGNING_PASSPHRASE: ${{ secrets.SIGNING_PASSPHRASE }}
+        run: |
+          if [ -f home-sdk/sdk.tar.gz.enc ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in home-sdk/key.pem.enc -out "$RUNNER_TEMP/k.pem" -pass env:SIGNING_PASSPHRASE
+            openssl pkeyutl -decrypt -inkey "$RUNNER_TEMP/k.pem" -pkeyopt rsa_padding_mode:oaep -in home-sdk/sdk.key.enc -out "$RUNNER_TEMP/sdk.key"
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -in home-sdk/sdk.tar.gz.enc -pass file:"$RUNNER_TEMP/sdk.key" | tar xz -C home-sdk
+            rm -f "$RUNNER_TEMP/k.pem" "$RUNNER_TEMP/sdk.key"
+            ls home-sdk/com/google/android/gms
+          fi
+
       - name: Build
         env:
           SIGNING_PASSPHRASE: ${{ secrets.SIGNING_PASSPHRASE }}

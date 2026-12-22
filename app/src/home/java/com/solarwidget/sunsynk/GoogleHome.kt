@@ -10,6 +10,7 @@ import com.google.home.FactoryRegistry
 import com.google.home.Home
 import com.google.home.HomeClient
 import com.google.home.HomeConfig
+import com.google.home.ForcePermissionFlow
 import com.google.home.PermissionsResultStatus
 import com.google.home.PermissionsState
 import com.google.home.Trait
@@ -24,6 +25,11 @@ import com.google.home.matter.standard.OnOff
 import com.google.home.matter.standard.OnOffLightDevice
 import com.google.home.matter.standard.OnOffLightSwitchDevice
 import com.google.home.matter.standard.OnOffPluginUnitDevice
+import com.google.home.matter.standard.TemperatureControl
+import com.google.home.matter.standard.TemperatureMeasurement
+import com.google.home.google.GoogleBoilerDevice
+import com.google.home.google.GooglePowerControlDevice
+import com.google.home.google.GoogleWaterHeaterDevice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
@@ -43,11 +49,13 @@ object GoogleHome {
     @RequiresApi(29)
     private fun client(ctx: Context): HomeClient = client ?: synchronized(this) {
         client ?: run {
-            // Only the kinds of device that switch on and off: plugs, switches and lights.
+            // Only the kinds of device that switch on and off: plugs, switches, water heaters (geyser controllers
+            // often show up as one), power controls and lights.
             val types: List<DeviceTypeFactory<out DeviceType>> = listOf(
-                OnOffPluginUnitDevice, OnOffLightSwitchDevice, GenericSwitchDevice, OnOffLightDevice,
-                DimmableLightDevice, ColorTemperatureLightDevice, ExtendedColorLightDevice)
-            val traits: List<TraitFactory<out Trait>> = listOf(OnOff, LevelControl, BasicInformation)
+                OnOffPluginUnitDevice, OnOffLightSwitchDevice, GenericSwitchDevice, GoogleWaterHeaterDevice,
+                GoogleBoilerDevice, GooglePowerControlDevice, OnOffLightDevice, DimmableLightDevice,
+                ColorTemperatureLightDevice, ExtendedColorLightDevice)
+            val traits: List<TraitFactory<out Trait>> = listOf(OnOff, LevelControl, BasicInformation, TemperatureControl, TemperatureMeasurement)
             val config = HomeConfig(coroutineContext = Dispatchers.IO, factoryRegistry = FactoryRegistry(types = types, traits = traits))
             Home.getClient(ctx.applicationContext, homeConfig = config).also { client = it }
         }
@@ -72,7 +80,7 @@ object GoogleHome {
     /** Opens Google's screen to choose the home and devices. Returns true if the user allowed it. */
     suspend fun requestAccess(ctx: Context): Boolean {
         if (!supported()) return false
-        val result = client(ctx).requestPermissions(forceLaunch = true)
+        val result = client(ctx).requestPermissions(ForcePermissionFlow.FORCE_LAUNCH)
         return result.status == PermissionsResultStatus.SUCCESS
     }
 

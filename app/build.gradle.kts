@@ -48,9 +48,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
     buildFeatures {
         viewBinding = false
     }
@@ -72,7 +69,11 @@ dependencies {
     // Google Home: switch devices the user shares (Android 10 and newer only; the app checks before using it).
     // Google's SDK isn't on a public Maven server, so it's only built in when home-sdk/ holds it.
     if (homeSdk) {
-        implementation("com.google.android.gms:play-services-home:17.1.0")
-        implementation("com.google.android.gms:play-services-home-types:17.1.0")
+        implementation("com.google.android.gms:play-services-home:17.12.0")
+        implementation("com.google.android.gms:play-services-home-types:17.12.0")
     }
+}
+
+kotlin {
+    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 }
