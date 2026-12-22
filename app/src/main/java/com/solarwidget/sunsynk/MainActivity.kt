@@ -316,7 +316,11 @@ class MainActivity : AppCompatActivity() {
                     if (devices.isNotEmpty()) Toast.makeText(this@MainActivity, "Found ${devices.size} device${if (devices.size == 1) "" else "s"}. Tap one to set its rules.", Toast.LENGTH_LONG).show()
                 } else Toast.makeText(this@MainActivity, "Google Home wasn't connected", Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
-                with(HomeRules) { this@MainActivity.homeError = "Couldn't connect: ${e.message ?: "no answer from Google Home"}" }
+                val m = e.message.orEmpty()
+                with(HomeRules) { this@MainActivity.homeError = when {
+                    m.contains("play services", true) -> "Google Play services on this phone needs updating. Update it in the Play Store, then try again."
+                    else -> "Couldn't connect: ${m.ifBlank { "no answer from Google Home" }}"
+                } }
             }
             renderGHome(); renderSummaries(); renderHomeDevices()
         }

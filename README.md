@@ -159,6 +159,7 @@ Alerts are checked each time the widgets update, so one can arrive up to one upd
 - Free, with no ads and no tracking.
 - Needs Android 8 or newer. Works on phones, tablets and foldables.
 - Settings is split into sections (System, Battery, Solar forecast, Widgets, Alerts, Watch, About and updates) in three groups, like Android's own Settings, each with a one-line summary, so you can see how things are set up at a glance.
+- **Google Home control (testing):** switch a geyser, pool pump or plugs that are in Google Home, on when there's spare solar and off when the grid goes down or the battery drops (Settings → Google Home, Android 10 and newer). Rules are set per device and run with each new reading. While Google's Home APIs are in testing, only Google accounts added as test users in the app's Google Cloud project can connect.
 - Things move with a little spring: sections open and close, the tab bar, the battery ring after a refresh, tiles and buttons when pressed, and pop-up panels. All of it switches off with Android's "Remove animations" setting.
 - The app can match your phone or stay light or dark (Settings → Appearance); widgets have their own colour setting.
 - Works in dark mode and with large text: with the text size turned up, the totals go two to a row and the Live diagram becomes a simple list. Screen readers describe each chart (its high point and latest value).
