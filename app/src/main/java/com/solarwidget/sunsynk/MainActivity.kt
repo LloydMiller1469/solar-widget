@@ -1669,7 +1669,8 @@ class MainActivity : AppCompatActivity() {
 
         // Colour choice, shared with Settings: a full-width button group like Appearance.
         val group = findViewById<MaterialButtonToggleGroup>(R.id.widgetsTheme)
-        val themes = listOf(WidgetTheme.DYNAMIC to "Dynamic", WidgetTheme.AUTO to "Match phone",
+        // Four buttons share one row, so "Match phone" is just "Phone" here.
+        val themes = listOf(WidgetTheme.DYNAMIC to "Dynamic", WidgetTheme.AUTO to "Phone",
             WidgetTheme.LIGHT to "Light", WidgetTheme.DARK to "Dark")
         for ((theme, label) in themes) {
             if (theme == WidgetTheme.DYNAMIC && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) continue
@@ -1683,7 +1684,7 @@ class MainActivity : AppCompatActivity() {
             }
             // "Match phone" is the longest label, so it gets a little more room.
             group.addView(b, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT,
-                when (theme) { WidgetTheme.AUTO -> 1.5f; WidgetTheme.DYNAMIC -> 1.3f; else -> 1f }))
+                if (theme == WidgetTheme.DYNAMIC) 1.3f else 1f))
         }
         group.addOnButtonCheckedListener { g, id, checked ->
             if (!checked) return@addOnButtonCheckedListener
