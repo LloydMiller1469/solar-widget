@@ -204,8 +204,9 @@ object HomeRules {
         val now = System.currentTimeMillis()
         val states = states(ctx)
         val st = states[id] ?: DeviceState()
+        val rulesOn = rules(ctx).firstOrNull { it.id == id }?.enabled == true
         states[id] = st.copy(isOn = on, lastCommand = on, lastSwitchAt = now, pausedUntil = now + PAUSE_AFTER_MANUAL,
-            reason = "You switched it ${if (on) "on" else "off"}")
+            reason = if (rulesOn) "You switched it ${if (on) "on" else "off"}, so the rules wait 2 hours" else "")
         saveStates(ctx, states)
     }
 }

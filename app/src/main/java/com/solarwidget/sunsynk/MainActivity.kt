@@ -312,7 +312,7 @@ class MainActivity : AppCompatActivity() {
             row.findViewById<TextView>(R.id.hdName).text = r.name
             row.findViewById<TextView>(R.id.hdSub).text = listOfNotNull(r.room.ifBlank { null },
                 when (st?.isOn) { true -> "on"; false -> "off"; else -> null },
-                if (r.enabled) st?.reason?.ifBlank { null } ?: "rules on" else "rules off").joinToString(" · ").replaceFirstChar { it.uppercase() }
+                if (r.enabled) st?.reason?.ifBlank { null } ?: "rules on" else "rules off: tap to set up").joinToString(" · ").replaceFirstChar { it.uppercase() }
             row.findViewById<View>(R.id.hdSwitch).visibility = View.GONE
             row.setOnClickListener { openDeviceRules(r.id) }
             if (i == rules.lastIndex) row.findViewById<View>(R.id.hdLine).visibility = View.GONE
@@ -437,11 +437,11 @@ class MainActivity : AppCompatActivity() {
         d.show()
     }
 
-    /** The "Your home" card on Home: each device with rules, what it's doing and why, and a switch to take over. */
+    /** The "Your home" card on Home: every shared device with an on/off switch; with rules on, what they're doing and why. */
     private fun renderHomeDevices() {
         val card = findViewById<View>(R.id.homeDevicesCard) ?: return
         val list = findViewById<LinearLayout>(R.id.homeDevicesList)
-        val rules = if (GoogleHome.supported() && ghConnected && !CrashLog.homeCrashed(this)) HomeRules.rules(this).filter { it.enabled } else emptyList()
+        val rules = if (GoogleHome.supported() && ghConnected && !CrashLog.homeCrashed(this)) HomeRules.rules(this) else emptyList()
         card.visibility = if (rules.isEmpty()) View.GONE else View.VISIBLE
         list.removeAllViews()
         val states = HomeRules.states(this)
@@ -451,7 +451,11 @@ class MainActivity : AppCompatActivity() {
             val row = LayoutInflater.from(this).inflate(R.layout.item_home_device, list, false)
             row.findViewById<TextView>(R.id.hdName).text = r.name
             val state = when (st?.isOn) { true -> "On"; false -> "Off"; else -> "Not known yet" }
-            row.findViewById<TextView>(R.id.hdSub).text = if (paused) "$state · all rules paused" else listOfNotNull(state, st?.reason?.ifBlank { null }).joinToString(" · ")
+            row.findViewById<TextView>(R.id.hdSub).text = when {
+                !r.enabled -> "$state · rules off"
+                paused -> "$state · all rules paused"
+                else -> listOfNotNull(state, st?.reason?.ifBlank { null }).joinToString(" · ")
+            }
             if (st?.isOn == true) row.findViewById<View>(R.id.hdIconBg).backgroundTintList =
                 ColorStateList.valueOf(MaterialColors.getColor(row, com.google.android.material.R.attr.colorTertiaryContainer))
             val sw = row.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.hdSwitch)
