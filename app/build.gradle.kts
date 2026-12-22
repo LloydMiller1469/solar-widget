@@ -3,6 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Google Home control is built in only when Google's Home APIs SDK is in home-sdk/ (see home-sdk/README.md).
+val homeSdk = rootProject.file("home-sdk/com/google/android/gms/play-services-home").exists()
+
 android {
     namespace = "com.solarwidget.sunsynk"
     compileSdk = 35
@@ -31,6 +34,8 @@ android {
             }
         }
     }
+
+    sourceSets["main"].java.srcDir(if (homeSdk) "src/home/java" else "src/nohome/java")
 
     buildTypes {
         release {
@@ -64,7 +69,10 @@ dependencies {
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("androidx.dynamicanimation:dynamicanimation:1.0.0")   // spring motion
-    // Google Home: switch devices the user shares (Android 10 and newer only; the app checks before using it)
-    implementation("com.google.android.gms:play-services-home:17.1.0")
-    implementation("com.google.android.gms:play-services-home-types:17.1.0")
+    // Google Home: switch devices the user shares (Android 10 and newer only; the app checks before using it).
+    // Google's SDK isn't on a public Maven server, so it's only built in when home-sdk/ holds it.
+    if (homeSdk) {
+        implementation("com.google.android.gms:play-services-home:17.1.0")
+        implementation("com.google.android.gms:play-services-home-types:17.1.0")
+    }
 }

@@ -28,15 +28,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
 
-/** A device in the user's Google Home that turns on and off. */
-data class HomeDevice(val id: String, val name: String, val room: String, val isOn: Boolean?)
-
 /**
  * Google Home: the devices the user shared with Solar Glance, read and switched through Google's Home APIs.
  * Everything here needs Android 10 or newer; callers check [supported] first.
  * Google's own screen asks the user which home and devices to share; nothing passes through any server of ours.
  */
 object GoogleHome {
+    /** True: this build has Google Home control (on Android 10 and newer; see [supported]). */
+    const val available = true
     fun supported() = Build.VERSION.SDK_INT >= 29
 
     @Volatile private var client: HomeClient? = null

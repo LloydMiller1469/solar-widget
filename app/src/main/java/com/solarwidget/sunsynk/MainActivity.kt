@@ -1745,7 +1745,7 @@ class MainActivity : AppCompatActivity() {
     /** The cards on Home that can be moved or hidden, in their usual order. */
     private val homeCards = linkedMapOf(
         "battery" to ("Battery" to "Level and time left"),
-        "devices" to ("Your home" to "Google Home devices, when connected"),
+        *(if (GoogleHome.available) arrayOf("devices" to ("Your home" to "Google Home devices, when connected")) else arrayOf<Pair<String, Pair<String, String>>>()),
         "live" to ("Live" to "Where power is going now"),
         "totals" to ("Today's totals" to "Solar, home and share from the sun"),
         "today" to ("Today chart" to "Solar and home through the day"),
@@ -1762,6 +1762,7 @@ class MainActivity : AppCompatActivity() {
                 "battery" to listOf(R.id.homeBatteryCard), "live" to listOf(R.id.homeLiveCard),
                 "totals" to listOf(R.id.homeStats), "today" to listOf(R.id.homeTodayCard),
                 "forecast" to listOf(R.id.homeForecastCard, R.id.fcHintCard), "devices" to listOf(R.id.homeDevicesCard))
+                .filterKeys { it in homeCards }
             for ((key, ids) in members) {
                 val views = ids.map { findViewById<View>(it) }
                 val at = column.indexOfChild(views.first())
@@ -2023,6 +2024,7 @@ class MainActivity : AppCompatActivity() {
     // ---------------- Settings sections ----------------
 
     private val sectionKeys = listOf("System", "Battery", "Forecast", "GHome", "Appearance", "Widgets", "Alerts", "Watch", "About")
+        .filter { it != "GHome" || GoogleHome.available }
     private fun secView(key: String, suffix: String = ""): View =
         findViewById(resources.getIdentifier("sec$key$suffix", "id", packageName))
 
@@ -2047,6 +2049,8 @@ class MainActivity : AppCompatActivity() {
 
     /** Each section opens and closes when its row is tapped; the row shows a one-line summary. */
     private fun setUpSections() {
+        // A build without Google's Home APIs SDK doesn't offer Google Home at all.
+        if (!GoogleHome.available) listOf(secView("GHome"), secView("GHome", "Body")).forEach { (it.parent as? ViewGroup)?.removeView(it) }
         for (key in sectionKeys) {
             val head = secView(key); val body = secView(key, "Body"); val chev = secView(key, "Chev")
             head.setOnClickListener {
@@ -2108,6 +2112,7 @@ class MainActivity : AppCompatActivity() {
         "Your home" to listOf("GHome"),
         "On your phone and watch" to listOf("Appearance", "Widgets", "Alerts", "Watch"),
         "More" to listOf("About"))
+        .map { (title, keys) -> title to keys.filter { it in sectionKeys } }.filter { it.second.isNotEmpty() }
     private val groupCorners = mutableMapOf<String, Pair<Float, Float>>()
 
     private fun groupLabel(text: String, top: Int) = TextView(this).apply {

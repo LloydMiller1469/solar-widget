@@ -7,6 +7,9 @@ import java.time.LocalDate
 import java.time.LocalTime
 import kotlin.math.roundToInt
 
+/** A device in the user's Google Home that turns on and off. */
+data class HomeDevice(val id: String, val name: String, val room: String, val isOn: Boolean?)
+
 /** What the user set for one Google Home device. */
 data class DeviceRule(
     val id: String,
