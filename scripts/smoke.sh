@@ -262,6 +262,18 @@ for i in 1 2; do adb shell input swipe $X $Y1 $X $Y2 400; done; sleep 1
 shot LargeHomeBottom
 adb shell settings put system font_scale 1.0
 
+# Google Home: open its section and tap Connect (no Google account here, so this checks it doesn't crash)
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/.MainActivity --ez smokeTest true --es open settings
+sleep 4
+tapText "Google Home" && sleep 2 && {
+  shot GHomeSection
+  tapText "Connect Google Home"; sleep 8
+  crashed "Google Home connect" && FAIL=1
+  shot GHomeConnect
+  adb shell input keyevent KEYCODE_BACK; sleep 3
+  shot GHomeAfter; }
+
 # 11. Spring motion: the rest of the test runs with animations off, so switch them on and record a short clip
 pos() {
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null
