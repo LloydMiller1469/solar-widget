@@ -56,7 +56,14 @@ object GoogleHome {
                 GoogleBoilerDevice, GooglePowerControlDevice, OnOffLightDevice, DimmableLightDevice,
                 ColorTemperatureLightDevice, ExtendedColorLightDevice)
             val traits: List<TraitFactory<out Trait>> = listOf(OnOff, LevelControl, BasicInformation, TemperatureControl, TemperatureMeasurement)
-            val config = HomeConfig(coroutineContext = Dispatchers.IO, factoryRegistry = FactoryRegistry(types = types, traits = traits))
+            // Errors inside Google's library are reported in the app rather than closing it.
+            val safety = kotlinx.coroutines.CoroutineExceptionHandler { _, e ->
+                android.util.Log.e("GoogleHome", "Google Home library error", e)
+                ctx.applicationContext.getSharedPreferences("google_home", Context.MODE_PRIVATE).edit()
+                    .putString("error", "Google Home hit a problem: ${e.javaClass.simpleName}${e.message?.let { ": $it" } ?: ""}").apply()
+            }
+            val config = HomeConfig(coroutineContext = Dispatchers.IO + kotlinx.coroutines.SupervisorJob() + safety,
+                factoryRegistry = FactoryRegistry(types = types, traits = traits))
             Home.getClient(ctx.applicationContext, homeConfig = config).also { client = it }
         }
     }
