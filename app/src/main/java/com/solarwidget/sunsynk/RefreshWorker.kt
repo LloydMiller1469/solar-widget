@@ -25,6 +25,8 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         } finally {
             prefs.refreshing = false
             SolarWidgetProvider.updateAll(applicationContext)
+            // Google Home rules: book the next check in 5 minutes while they could switch something.
+            runCatching { Scheduler.scheduleFastChecks(applicationContext, fromFast = tags.contains(Scheduler.FAST)) }
         }
     }
 }

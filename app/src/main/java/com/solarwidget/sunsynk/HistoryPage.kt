@@ -18,7 +18,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 /** The History tab: day power curves and battery level, or month/year/total energy bars. */
-class HistoryPage(private val activity: AppCompatActivity, root: View) {
+class HistoryPage(private val activity: AppCompatActivity, private val root: View) {
     private val repo = Repository(activity)
     private val dateText: TextView = root.findViewById(R.id.histDate)
     private val prev: MaterialButton = root.findViewById(R.id.histPrev)
@@ -78,6 +78,9 @@ class HistoryPage(private val activity: AppCompatActivity, root: View) {
             if (kotlin.math.abs(vx) < 600 || kotlin.math.abs(e2.x - e1.x) < 2 * kotlin.math.abs(e2.y - e1.y)) return false
             if (listOf(line, bar, soc, legend.parent as View).any { it.isShown && inside(it, e1) }) return false
             if (vx < 0) { if (date.hasNext()) { date = date.next(); load() } } else { date = date.previous(); load() }
+            // Once someone has swiped a few times, the hint has done its job.
+            val sp = activity.getSharedPreferences("solarwidget", android.content.Context.MODE_PRIVATE)
+            sp.edit().putInt("historySwipes", sp.getInt("historySwipes", 0) + 1).apply()
             return true
         }
     })
@@ -127,7 +130,9 @@ class HistoryPage(private val activity: AppCompatActivity, root: View) {
         next.isEnabled = date.hasNext()
         next.alpha = if (date.hasNext()) 1f else 0.35f
         compare.visibility = if (date.period == Period.DAY) View.VISIBLE else View.GONE
-        swipeHint.visibility = if (nav) View.VISIBLE else View.GONE
+        val swiped = activity.getSharedPreferences("solarwidget", android.content.Context.MODE_PRIVATE).getInt("historySwipes", 0) >= 3
+        swipeHint.visibility = if (nav && !swiped) View.VISIBLE else View.GONE
+        root.findViewById<View>(R.id.histSignNote)?.visibility = if (date.period == Period.DAY) View.VISIBLE else View.GONE
         swipeHint.text = when (date.period) {
             Period.MONTH -> "Swipe left or right for other months"
             Period.YEAR -> "Swipe left or right for other years"

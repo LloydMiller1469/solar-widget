@@ -117,12 +117,14 @@ class FlowView(context: Context, attrs: AttributeSet? = null) : View(context, at
         val hubR = 12 * dp
         centres[Part.SOLAR] = solar; centres[Part.BATTERY] = batt; centres[Part.GRID] = grid; centres[Part.HOME] = home
 
-        val solarOn = s != null && s.pvW > 5
-        val homeOn = s != null && s.loadW > 5
-        val charging = s != null && s.charging && abs(s.battW) > 5
-        val discharging = s != null && s.discharging && abs(s.battW) > 5
-        val importing = s != null && s.importing && abs(s.gridW) > 5
-        val exporting = s != null && s.exporting && abs(s.gridW) > 5
+        // Tiny flows (a few watts of standby, meter noise) count as idle: no moving dots for 11 W.
+        val idle = 30.0
+        val solarOn = s != null && s.pvW > idle
+        val homeOn = s != null && s.loadW > idle
+        val charging = s != null && s.charging && abs(s.battW) > idle
+        val discharging = s != null && s.discharging && abs(s.battW) > idle
+        val importing = s != null && s.importing && abs(s.gridW) > idle
+        val exporting = s != null && s.exporting && abs(s.gridW) > idle
 
         // Lines between each node's edge and the hub's edge; "out" = from node to hub.
         fun line(n: Pair<Float, Float>, color: Int, active: Boolean, out: Boolean) {
@@ -151,15 +153,20 @@ class FlowView(context: Context, attrs: AttributeSet? = null) : View(context, at
         canvas.drawCircle(cx, cy, hubR, hubFill)
         canvas.drawCircle(cx, cy, hubR, hubPaint)
 
-        fun node(n: Pair<Float, Float>, bg: Int, fg: Int, d: Drawable) {
+        fun node(n: Pair<Float, Float>, bg: Int, fg: Int, d: Drawable, dim: Boolean = false) {
             nodePaint.color = bg
+            if (dim) nodePaint.alpha = 90
             canvas.drawCircle(n.first, n.second, r, nodePaint)
+            nodePaint.alpha = 255
             val i = (11 * dp).toInt()
             d.setBounds((n.first - i).toInt(), (n.second - i).toInt(), (n.first + i).toInt(), (n.second + i).toInt())
             d.setTint(fg)
+            d.alpha = if (dim) 110 else 255
             d.draw(canvas)
+            d.alpha = 255
         }
-        node(solar, solarBg, solarFg, icSun)
+        // At night (or under heavy cloud) the solar circle fades back.
+        node(solar, solarBg, solarFg, icSun, dim = s != null && !solarOn)
         if (s == null || s.soc.isNaN()) node(batt, battBg, battFg, icBatt) else {
             // The battery circle shows its level, with a small bolt while charging.
             nodePaint.color = battBg
@@ -189,7 +196,7 @@ class FlowView(context: Context, attrs: AttributeSet? = null) : View(context, at
         val lx = cx + r + 10 * dp
         label(lx, solar.second - 2 * dp, s?.let { Snapshot.power(it.pvW) } ?: "--", "Solar", false)
         label(lx, batt.second - 2 * dp,
-            s?.let { if (abs(it.battW) > 5) it.batteryShort else it.socText } ?: "--",
+            s?.let { if (abs(it.battW) > idle) Snapshot.power(it.battW) else it.socText } ?: "--",   // "Discharging" already says which way
             when { charging -> "Charging"; discharging -> "Discharging"; else -> "Battery" }, false)
         val ly = cy + r + 20 * dp
         label(grid.first, ly, s?.let { Snapshot.power(it.gridW) } ?: "--",

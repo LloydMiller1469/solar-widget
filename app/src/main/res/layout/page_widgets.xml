@@ -24,7 +24,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="Tap Add to put one on your home screen. You can also long-press your home screen and choose Widgets."
+            android:text="Tap Add to put one on your home screen."
             android:textAppearance="?attr/textAppearanceBodyMedium"
             android:textColor="?attr/colorOnSurfaceVariant" />
 
@@ -36,13 +36,13 @@
             android:textAppearance="?attr/textAppearanceTitleSmall"
             android:textColor="?attr/colorPrimary" />
 
-        <com.google.android.material.chip.ChipGroup
+        <!-- Widget colours: one full-width button group, like Appearance in Settings -->
+        <com.google.android.material.button.MaterialButtonToggleGroup
             android:id="@+id/widgetsTheme"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
+            android:layout_marginTop="4dp"
             android:layout_marginBottom="4dp"
-            app:chipSpacingVertical="0dp"
             app:selectionRequired="true"
             app:singleSelection="true" />
     </LinearLayout>

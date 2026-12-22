@@ -189,6 +189,10 @@ object Widgets {
         }
 
         if (stale && kind == WidgetKind.CLASSIC) v.setTextViewText(R.id.battStatus, "Last reading")
+        // Classic: with a time estimate beside it there's only room for the short form ("−910 W"), not "Discharging 910 W".
+        else if (kind == WidgetKind.CLASSIC && snap != null && !other &&
+            Insights.shortEstimate(snap, prefs.batteryKwh, ChargeForecast.plan(prefs, snap), prefs.batteryReserve) != null)
+            v.setTextViewText(R.id.battStatus, snap.batteryShort)
 
         // ---- Time estimate, or a warning when the readings are old ----
         val estimate = if (snap == null || stale || other) null else Insights.shortEstimate(snap, prefs.batteryKwh, ChargeForecast.plan(prefs, snap), prefs.batteryReserve)

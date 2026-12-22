@@ -173,6 +173,18 @@ class MainActivity : AppCompatActivity() {
     /** Release check only (emulator, no account): example readings so every screen has something to draw. */
     private fun seedExampleReadings() {
         val now = System.currentTimeMillis()
+        // Test only: two example Google Home devices, so the Home card and the rules panel can be checked.
+        if (intent.getBooleanExtra("exampleHome", false)) {
+            with(HomeRules) { this@MainActivity.homeConnected = true; this@MainActivity.homeError = null }
+            HomeRules.saveRules(this, listOf(
+                DeviceRule("ex-geyser", "Geyser", "Garage", enabled = true, kind = "geyser", backup = true),
+                DeviceRule("ex-pump", "Pool pump", "Garden", enabled = false, kind = "plug", onSpareW = 1000)))
+            val today = LocalDate.now().toString()
+            HomeRules.saveStates(this, mapOf(
+                "ex-geyser" to DeviceState(isOn = true, day = today, minutesToday = 85, onSince = now - 40 * 60_000L,
+                    periods = "09:40–10:25", reason = "Battery 92% with 3.4 kW spare solar"),
+                "ex-pump" to DeviceState(isOn = false, day = today)))
+        }
         // Store screenshots: a tidy, believable late morning, in the app's own green.
         val store = intent.getBooleanExtra("storeShots", false)
         val homeName = if (store) "My home" else "Example home"
@@ -244,11 +256,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun ghSummary(): String = when {
         !GoogleHome.supported() -> "Needs Android 10 or newer"
-        !ghConnected -> "Switch a geyser or plugs with spare solar"
+        !ghConnected -> "Not connected"
         else -> {
-            val r = HomeRules.rules(this); val on = r.count { it.enabled }
-            if (r.isEmpty()) "Connected · no devices shared" else "${r.size} device${if (r.size == 1) "" else "s"} · " +
-                (if (on == 0) "rules off" else "$on with rules")
+            val r = HomeRules.rules(this)
+            when {
+                r.isEmpty() -> "Connected · no devices"
+                r.size == 1 -> "${r[0].name} · rules ${if (r[0].enabled) "on" else "off"}"
+                else -> "${r.size} devices · ${r.count { it.enabled }} with rules"
+            }
         }
     }
 
@@ -262,74 +277,127 @@ class MainActivity : AppCompatActivity() {
     private fun ghSmall(t: CharSequence, top: Int = 6) = tv(t, com.google.android.material.R.style.TextAppearance_Material3_BodySmall,
         com.google.android.material.R.attr.colorOnSurfaceVariant, top)
     private fun ghButton(text: String, filled: Boolean, onClick: () -> Unit) = MaterialButton(this, null,
-        if (filled) com.google.android.material.R.attr.materialButtonStyle else com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+        if (filled) com.google.android.material.R.attr.materialButtonStyle else androidx.appcompat.R.attr.borderlessButtonStyle).apply {
         this.text = text; setOnClickListener { onClick() }; Motion.press(this)
     }
-    private fun ghSwitchRow(title: String, sub: String, on: Boolean, change: (Boolean) -> Unit): View {
+    /** One line and a switch: "Pause all rules". */
+    private fun ghSwitchRow(title: String, on: Boolean, change: (Boolean) -> Unit): View {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
-            setPadding(0, (10 * dp).toInt(), 0, 0) }
-        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        texts.addView(tv(title, com.google.android.material.R.style.TextAppearance_Material3_BodyLarge))
-        texts.addView(ghSmall(sub, 0))
-        row.addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        val sw = com.google.android.material.materialswitch.MaterialSwitch(this).apply { isChecked = on; setOnCheckedChangeListener { _, v -> change(v) } }
-        row.addView(sw)
+            setPadding(0, (8 * dp).toInt(), 0, 0) }
+        row.addView(tv(title, com.google.android.material.R.style.TextAppearance_Material3_BodyLarge),
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(com.google.android.material.materialswitch.MaterialSwitch(this).apply { isChecked = on; setOnCheckedChangeListener { _, v -> change(v) } })
         return row
     }
+    private fun ghIcon(kind: String) = when (kind) {
+        "geyser" -> R.drawable.ic_geyser; "plug" -> R.drawable.ic_plug; "light" -> R.drawable.ic_bulb; else -> R.drawable.ic_power
+    }
+    private fun ghInfo() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle("How rules work")
+            .setMessage("Rules run each time Solar Glance gets a new reading: every 5 minutes in the day while a device has rules, " +
+                "otherwise every ${prefs.intervalMinutes} minutes.\n\n" +
+                "A device turns on when the battery is full enough and there's as much spare solar as it uses. It turns off when " +
+                "the battery or grid starts covering it, the battery drops too low, the grid goes off, or it has run long enough today.\n\n" +
+                "Devices higher in the list get spare solar first, and only one turns on per reading. A device won't switch again " +
+                "within 15 minutes, and if you switch it yourself the rules wait 2 hours.\n\n" +
+                "Backup makes sure it runs long enough by a set time, from the grid if solar fell short.")
+            .setPositiveButton("OK", null).show()
+    }
 
-    /** The Google Home section in Settings: connect, the shared devices, and the switches for all of them. */
+    /** The Google Home section in Settings: the shared devices (drag to reorder), and switches for all of them. */
     private fun renderGHome() {
         val box = findViewById<LinearLayout>(R.id.ghContent) ?: return
         box.removeAllViews()
         if (!GoogleHome.supported()) {
-            box.addView(ghBody("Switching a geyser, pool pump or plugs in Google Home needs Android 10 or newer."))
+            box.addView(ghBody("Needs Android 10 or newer."))
             return
         }
         val err = with(HomeRules) { homeError }
+        fun errorLine() = err?.let { box.addView(ghSmall(it).apply { setTextColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorError)) }) }
         if (!ghConnected) {
-            box.addView(ghBody("Switch your geyser, pool pump or plugs on when there's spare solar, and off when the grid goes down."))
-            box.addView(ghSmall("Works with anything in Google Home that turns on and off: smart plugs, and switches like the CBI Astute, Sonoff and Shelly. You need the Google Home app with your home set up."))
+            box.addView(ghBody("Switch a geyser, pool pump or plugs with spare solar."))
             box.addView(ghButton("Connect Google Home", true) { connectGHome() }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = (10 * dp).toInt() })
-            box.addView(ghSmall("Google asks which home and devices to share. You can remove access at any time in the Google Home app."))
-            err?.let { box.addView(ghSmall(it).apply { setTextColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorError)) }) }
+            box.addView(ghSmall("Works with anything in Google Home that turns on and off."))
+            errorLine()
             return
         }
         val rules = HomeRules.rules(this)
         val states = HomeRules.states(this)
-        box.addView(ghSmall(if (rules.isEmpty()) "Connected. No devices that turn on and off are shared yet: tap Choose devices." else
-            "Connected. Tap a device to set when it switches.", 0))
-        // What Google actually shared, so a missing device can be explained.
-        if (rules.isEmpty()) getSharedPreferences("google_home", MODE_PRIVATE).getString("shared", null)?.let {
-            box.addView(ghSmall("Google shared: $it"))
+        if (rules.isEmpty()) {
+            box.addView(ghSmall("No devices that turn on and off are shared yet.", 0))
+            getSharedPreferences("google_home", MODE_PRIVATE).getString("shared", null)?.let { box.addView(ghSmall("Google shared: $it")) }
+        } else {
+            // A list you can drag to set which device gets spare solar first.
+            val recycler = androidx.recyclerview.widget.RecyclerView(this).apply {
+                layoutManager = androidx.recyclerview.widget.LinearLayoutManager(this@MainActivity)
+                isNestedScrollingEnabled = false
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(MaterialColors.getColor(this@MainActivity, com.google.android.material.R.attr.colorSurface, Color.WHITE)); cornerRadius = 16 * dp }
+                clipToOutline = true
+            }
+            val order = rules.toMutableList()
+            var helper: androidx.recyclerview.widget.ItemTouchHelper? = null
+            val adapter = object : androidx.recyclerview.widget.RecyclerView.Adapter<androidx.recyclerview.widget.RecyclerView.ViewHolder>() {
+                override fun getItemCount() = order.size
+                override fun onCreateViewHolder(parent: ViewGroup, type: Int) = object : androidx.recyclerview.widget.RecyclerView.ViewHolder(
+                    LayoutInflater.from(parent.context).inflate(R.layout.item_home_device, parent, false)) {}
+                @android.annotation.SuppressLint("ClickableViewAccessibility")
+                override fun onBindViewHolder(h: androidx.recyclerview.widget.RecyclerView.ViewHolder, pos: Int) {
+                    val r = order[pos]; val st = states[r.id]; val row = h.itemView
+                    row.findViewById<ImageView>(R.id.hdIcon).setImageResource(ghIcon(r.kind))
+                    row.findViewById<TextView>(R.id.hdName).text = r.name
+                    row.findViewById<TextView>(R.id.hdSub).text = listOfNotNull(r.room.ifBlank { null },
+                        when (st?.isOn) { true -> "On"; false -> "Off"; else -> null }).joinToString(" · ")
+                    row.findViewById<TextView>(R.id.hdTag).apply { visibility = View.VISIBLE; text = if (r.enabled) "Rules on" else "Rules off" }
+                    row.findViewById<View>(R.id.hdSwitch).visibility = View.GONE
+                    row.findViewById<View>(R.id.hdHandle).apply {
+                        visibility = if (order.size > 1) View.VISIBLE else View.GONE
+                        setOnTouchListener { _, e -> if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) helper?.startDrag(h); false }
+                    }
+                    row.findViewById<View>(R.id.hdLine).visibility = if (pos == order.lastIndex) View.GONE else View.VISIBLE
+                    row.setOnClickListener { openDeviceRules(r.id) }
+                }
+            }
+            recycler.adapter = adapter
+            helper = androidx.recyclerview.widget.ItemTouchHelper(object : androidx.recyclerview.widget.ItemTouchHelper.SimpleCallback(
+                androidx.recyclerview.widget.ItemTouchHelper.UP or androidx.recyclerview.widget.ItemTouchHelper.DOWN, 0) {
+                override fun isLongPressDragEnabled() = false
+                override fun onMove(rv: androidx.recyclerview.widget.RecyclerView, from: androidx.recyclerview.widget.RecyclerView.ViewHolder,
+                                    to: androidx.recyclerview.widget.RecyclerView.ViewHolder): Boolean {
+                    val a = from.bindingAdapterPosition; val b = to.bindingAdapterPosition
+                    java.util.Collections.swap(order, a, b); adapter.notifyItemMoved(a, b); return true
+                }
+                override fun onSwiped(vh: androidx.recyclerview.widget.RecyclerView.ViewHolder, dir: Int) {}
+                override fun clearView(rv: androidx.recyclerview.widget.RecyclerView, vh: androidx.recyclerview.widget.RecyclerView.ViewHolder) {
+                    super.clearView(rv, vh)
+                    HomeRules.saveRules(this@MainActivity, order.toList())
+                    adapter.notifyDataSetChanged()   // the dividers follow the new order
+                    renderHomeDevices()
+                }
+            }).also { it.attachToRecyclerView(recycler) }
+            box.addView(recycler, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
-        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(MaterialColors.getColor(this@MainActivity, com.google.android.material.R.attr.colorSurface, Color.WHITE)); cornerRadius = 16 * dp } }
-        rules.forEachIndexed { i, r ->
-            val st = states[r.id]
-            val row = LayoutInflater.from(this).inflate(R.layout.item_home_device, list, false)
-            row.findViewById<TextView>(R.id.hdName).text = r.name
-            row.findViewById<TextView>(R.id.hdSub).text = listOfNotNull(r.room.ifBlank { null },
-                when (st?.isOn) { true -> "on"; false -> "off"; else -> null },
-                if (r.enabled) st?.reason?.ifBlank { null } ?: "rules on" else "rules off: tap to set up").joinToString(" · ").replaceFirstChar { it.uppercase() }
-            row.findViewById<View>(R.id.hdSwitch).visibility = View.GONE
-            row.setOnClickListener { openDeviceRules(r.id) }
-            if (i == rules.lastIndex) row.findViewById<View>(R.id.hdLine).visibility = View.GONE
-            list.addView(row)
-        }
-        if (rules.isNotEmpty()) box.addView(list, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = (8 * dp).toInt() })
-        box.addView(ghSwitchRow("Tell me when something switches", "A quiet notification with the reason", with(HomeRules) { homeNotify }) { v ->
+        box.addView(ghSwitchRow("Notify when it switches", with(HomeRules) { homeNotify }) { v ->
             with(HomeRules) { this@MainActivity.homeNotify = v } })
-        box.addView(ghSwitchRow("Pause all rules", "Devices stay as they are until you turn this off", with(HomeRules) { homePaused }) { v ->
-            with(HomeRules) { this@MainActivity.homePaused = v }; renderSummaries(); renderHomeDevices() })
-        err?.let { box.addView(ghSmall(it).apply { setTextColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorError)) }) }
-        val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, (8 * dp).toInt(), 0, 0) }
+        box.addView(ghSwitchRow("Pause all rules", with(HomeRules) { homePaused }) { v ->
+            with(HomeRules) { this@MainActivity.homePaused = v }; renderSummaries(); renderHomeDevices(); scheduleFastChecks() })
+        errorLine()
+        val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(0, (4 * dp).toInt(), 0, 0) }
         buttons.addView(ghButton("Choose devices", false) { connectGHome() })
-        buttons.addView(ghButton("Stop using", false) { stopGHome() }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = (8 * dp).toInt() })
+        buttons.addView(ghButton("Stop using", false) { stopGHome() }.apply {
+            setTextColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorError)) })
+        buttons.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        buttons.addView(MaterialButton(this, null, com.google.android.material.R.attr.materialIconButtonStyle).apply {
+            setIconResource(R.drawable.ic_info); contentDescription = "How rules work"; setOnClickListener { ghInfo() } })
         box.addView(buttons)
-        box.addView(ghSmall("Build ${runCatching { packageManager.getPackageInfo(packageName, 0).let { androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it) } }.getOrDefault(0L)}. Rules run each time the app gets a new reading (every ${prefs.intervalMinutes} minutes). A device won't switch again within 15 minutes, and if you switch it yourself the rules wait 2 hours."))
+    }
+
+    /** Asks for checks every 5 minutes while rules could switch something (or stops them). */
+    private fun scheduleFastChecks() {
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { Scheduler.scheduleFastChecks(this@MainActivity, fromFast = false) } }
     }
 
     private var ghRegistered = false
@@ -391,53 +459,92 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    /** One device's rules, in a panel. Every change is saved straight away. */
+    /** One device's rules, in a panel: quick choices, saved straight away. */
     private fun openDeviceRules(id: String) {
         var r = HomeRules.rules(this).firstOrNull { it.id == id } ?: return
         val v = LayoutInflater.from(this).inflate(R.layout.sheet_device_rules, null)
-        fun save() { HomeRules.update(this, r); renderGHome(); renderSummaries(); renderHomeDevices() }
+        fun save() { HomeRules.update(this, r); renderGHome(); renderSummaries(); renderHomeDevices(); scheduleFastChecks() }
         v.findViewById<TextView>(R.id.drName).text = r.name
         v.findViewById<TextView>(R.id.drRoom).apply { text = r.room; visibility = if (r.room.isBlank()) View.GONE else View.VISIBLE }
-        val enabled = v.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.drEnabled)
-        val controls = v.findViewById<View>(R.id.drControls)
-        enabled.isChecked = r.enabled; controls.alpha = if (r.enabled) 1f else 0.5f
-        enabled.setOnCheckedChangeListener { _, on -> r = r.copy(enabled = on); controls.alpha = if (on) 1f else 0.5f; save() }
-        fun slider(sliderId: Int, labelId: Int, value: Float, label: (Float) -> String, set: (Float) -> Unit) {
-            val sl = v.findViewById<Slider>(sliderId); val lab = v.findViewById<TextView>(labelId)
-            // Snap to the slider's steps (a value between steps would crash it).
-            sl.value = (Math.round((value.coerceIn(sl.valueFrom, sl.valueTo) - sl.valueFrom) / sl.stepSize) * sl.stepSize + sl.valueFrom)
-                .coerceIn(sl.valueFrom, sl.valueTo); lab.text = label(sl.value)
-            sl.addOnChangeListener { _, x, _ -> lab.text = label(x) }
-            sl.addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
-                override fun onStartTrackingTouch(s: Slider) {}
-                override fun onStopTrackingTouch(s: Slider) { set(s.value); save() }
-            })
+        v.findViewById<TextView>(R.id.drToday).text = HomeRules.todayText(HomeRules.states(this)[id])?.let { "Today: $it" } ?: "Not on yet today"
+
+        /** Fills a chip group with choices; the current value gets its own chip if it isn't one of them. */
+        fun choices(groupId: Int, options: List<Pair<String, Int>>, current: Int, label: (Int) -> String, pick: (Int) -> Unit) {
+            val g = v.findViewById<com.google.android.material.chip.ChipGroup>(groupId)
+            val all = if (options.any { it.second == current }) options else (options + (label(current) to current)).sortedBy { it.second.let { x -> if (x == 0) Int.MAX_VALUE else x } }
+            for ((text, value) in all) {
+                val chip = com.google.android.material.chip.Chip(this).apply {
+                    setChipDrawable(com.google.android.material.chip.ChipDrawable.createFromAttributes(
+                        this@MainActivity, null, 0, com.google.android.material.R.style.Widget_Material3_Chip_Filter))
+                    id = View.generateViewId(); this.text = text; isCheckable = true; isCheckedIconVisible = true
+                    isChecked = value == current
+                    setOnClickListener { if (isChecked) pick(value) }
+                }
+                g.addView(chip)
+            }
         }
-        fun kwText(w: Float) = if (w >= 1000) "%.1f kW".format(w / 1000) else "${w.roundToInt()} W"
-        slider(R.id.drOnBattery, R.id.drOnBatteryVal, r.onBattery.toFloat(), { "${it.roundToInt()}%" }) { r = r.copy(onBattery = it.roundToInt()) }
-        slider(R.id.drOnSpare, R.id.drOnSpareVal, r.onSpareW.toFloat(), { kwText(it) }) { r = r.copy(onSpareW = it.roundToInt()) }
-        slider(R.id.drOffBattery, R.id.drOffBatteryVal, r.offBattery.toFloat(), { "${it.roundToInt()}%" }) { r = r.copy(offBattery = it.roundToInt()) }
-        slider(R.id.drMax, R.id.drMaxVal, r.maxMinutes / 60f, { if (it <= 0f) "No limit" else if (it % 1f == 0f) "${it.toInt()} h a day" else "%.1f h a day".format(it) }) {
-            r = r.copy(maxMinutes = (it * 60).roundToInt()) }
-        val hours = v.findViewById<com.google.android.material.slider.RangeSlider>(R.id.drHours)
-        val hoursVal = v.findViewById<TextView>(R.id.drHoursVal)
-        hours.values = listOf(r.fromHour.toFloat().coerceIn(0f, 23f), r.toHour.toFloat().coerceIn(1f, 24f))
-        fun hoursText() = "${HomeRules.hh(hours.values[0].toInt())} to ${HomeRules.hh(hours.values[1].toInt())}"
-        hoursVal.text = hoursText()
-        hours.addOnChangeListener { _, _, _ -> hoursVal.text = hoursText() }
-        hours.addOnSliderTouchListener(object : com.google.android.material.slider.RangeSlider.OnSliderTouchListener {
-            override fun onStartTrackingTouch(s: com.google.android.material.slider.RangeSlider) {}
-            override fun onStopTrackingTouch(s: com.google.android.material.slider.RangeSlider) {
-                r = r.copy(fromHour = s.values[0].toInt(), toHour = s.values[1].toInt()); save() }
-        })
+        val pct = { x: Int -> "$x%" }
+        choices(R.id.drOnBattery, listOf("80%" to 80, "90%" to 90, "100%" to 100), r.onBattery, pct) { r = r.copy(onBattery = it); save() }
+        choices(R.id.drOffBattery, listOf("50%" to 50, "60%" to 60, "70%" to 70), r.offBattery, pct) { r = r.copy(offBattery = it); save() }
+        val hrs = { m: Int -> if (m == 0) "No limit" else if (m % 60 == 0) "${m / 60} h" else "%.1f h".format(m / 60f) }
+        choices(R.id.drMax, listOf("2 h" to 120, "3 h" to 180, "4 h" to 240, "No limit" to 0), r.maxMinutes, hrs) { r = r.copy(maxMinutes = it); save() }
+        choices(R.id.drBackupMin, listOf("1 h" to 60, "2 h" to 120, "3 h" to 180), r.backupMinutes, hrs) { r = r.copy(backupMinutes = it); save() }
+        val kw = { w: Int -> if (w % 1000 == 0) "${w / 1000} kW" else "%.1f kW".format(w / 1000f) }
+        val powers = if (r.isGeyser) listOf("2 kW" to 2000, "3 kW" to 3000, "4 kW" to 4000)
+            else listOf("0.5 kW" to 500, "1 kW" to 1000, "2 kW" to 2000, "3 kW" to 3000)
+        val note = v.findViewById<TextView>(R.id.drPowerNote)
+        fun noteText() { note.text = "Turns on with ${kw(r.powerW)} of spare solar" }
+        noteText()
+        choices(R.id.drPower, powers, r.powerW, kw) { r = r.copy(onSpareW = it); noteText(); save() }
+        v.findViewById<TextView>(R.id.drPowerTitle).text = if (r.isGeyser) "Geyser" else "Device"
+        v.findViewById<TextView>(R.id.drPowerLabel).text = if (r.isGeyser) "Element" else "Power"
+
+        // Times: tap to change, in whole hours.
+        fun timeButton(btnId: Int, hour: Int, set: (Int) -> Unit) {
+            val b = v.findViewById<MaterialButton>(btnId)
+            b.text = HomeRules.hh(hour)
+            b.setOnClickListener {
+                val picker = com.google.android.material.timepicker.MaterialTimePicker.Builder()
+                    .setTimeFormat(com.google.android.material.timepicker.TimeFormat.CLOCK_24H)
+                    .setHour(hour % 24).setMinute(0)
+                    .setInputMode(com.google.android.material.timepicker.MaterialTimePicker.INPUT_MODE_CLOCK)
+                    .build()
+                picker.addOnPositiveButtonClickListener {
+                    val h = (picker.hour + if (picker.minute >= 30) 1 else 0).coerceIn(0, 24)
+                    b.text = HomeRules.hh(h); set(h)
+                }
+                picker.show(supportFragmentManager, "time")
+            }
+        }
+        timeButton(R.id.drFrom, r.fromHour) { h -> r = r.copy(fromHour = minOf(h, 23)); save() }
+        timeButton(R.id.drTo, r.toHour) { h -> r = r.copy(toHour = if (h == 0) 24 else h); save() }
+        timeButton(R.id.drBackupBy, r.backupHour) { h -> r = r.copy(backupHour = h.coerceIn(1, 23)); save() }
+
         v.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.drOutage).apply {
             isChecked = r.offOnOutage; setOnCheckedChangeListener { _, on -> r = r.copy(offOnOutage = on); save() } }
+        val backupControls = v.findViewById<View>(R.id.drBackupControls)
+        v.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.drBackup).apply {
+            isChecked = r.backup; backupControls.visibility = if (r.backup) View.VISIBLE else View.GONE
+            setOnCheckedChangeListener { _, on -> r = r.copy(backup = on); backupControls.visibility = if (on) View.VISIBLE else View.GONE; save() }
+        }
+
+        // With rules off, the choices are shown but locked.
+        val enabled = v.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.drEnabled)
+        val controls = v.findViewById<ViewGroup>(R.id.drControls)
+        fun lock(on: Boolean) {
+            controls.alpha = if (on) 1f else 0.45f
+            fun walk(x: View) { x.isEnabled = on; if (x is ViewGroup) for (i in 0 until x.childCount) walk(x.getChildAt(i)) }
+            walk(controls)
+        }
+        enabled.isChecked = r.enabled; lock(r.enabled)
+        enabled.setOnCheckedChangeListener { _, on -> r = r.copy(enabled = on); lock(on); save() }
+        v.findViewById<View>(R.id.drHelp).setOnClickListener { ghInfo() }
         val d = panel(v)
         v.findViewById<View>(R.id.drClose).setOnClickListener { d.dismiss() }
         d.show()
     }
 
-    /** The "Your home" card on Home: every shared device with an on/off switch; with rules on, what they're doing and why. */
+    /** The "Your home" card on Home: every shared device with an on/off switch, and what its rules are doing. */
     private fun renderHomeDevices() {
         val card = findViewById<View>(R.id.homeDevicesCard) ?: return
         val list = findViewById<LinearLayout>(R.id.homeDevicesList)
@@ -449,10 +556,11 @@ class MainActivity : AppCompatActivity() {
         rules.forEachIndexed { i, r ->
             val st = states[r.id]
             val row = LayoutInflater.from(this).inflate(R.layout.item_home_device, list, false)
+            row.findViewById<ImageView>(R.id.hdIcon).setImageResource(ghIcon(r.kind))
             row.findViewById<TextView>(R.id.hdName).text = r.name
             val state = when (st?.isOn) { true -> "On"; false -> "Off"; else -> "Not known yet" }
             row.findViewById<TextView>(R.id.hdSub).text = when {
-                !r.enabled -> "$state · rules off"
+                !r.enabled -> listOfNotNull(state, r.room.ifBlank { null }, "Tap to add rules").joinToString(" · ")
                 paused -> "$state · all rules paused"
                 else -> listOfNotNull(state, st?.reason?.ifBlank { null }).joinToString(" · ")
             }
@@ -863,15 +971,24 @@ class MainActivity : AppCompatActivity() {
         if (snap == null) {
             sentence.text = "Waiting for the first reading…"
             findViewById<View>(R.id.homeEstimateRow).visibility = View.GONE
+            findViewById<View>(R.id.homeEstimateSub).visibility = View.GONE
             return
         }
         renderCompactFlow(snap)
         sentence.text = Insights.sentence(snap, prefs.gridUp,
             getColor(R.color.text_solar), getColor(R.color.chart_battery), getColor(R.color.chart_grid))
         springRing(snap)
-        val est = Insights.cardEstimate(snap, prefs.batteryKwh, ChargeForecast.plan(prefs, snap), prefs.batteryReserve) ?: snap.batteryStatus
+        // The bolt only while charging; running the house from the battery isn't charging.
+        findViewById<View>(R.id.homeRingBolt).visibility =
+            if (snap.charging && kotlin.math.abs(snap.battW) > 30) View.VISIBLE else View.INVISIBLE
+        // The estimate on its own line ("1 h 56 min left"), with the detail small underneath.
+        val plan = ChargeForecast.plan(prefs, snap)
+        val short = Insights.shortEstimate(snap, prefs.batteryKwh, plan, prefs.batteryReserve)
+        val est = short ?: Insights.cardEstimate(snap, prefs.batteryKwh, plan, prefs.batteryReserve) ?: snap.batteryStatus
         findViewById<TextView>(R.id.homeEstimate).text = est
         findViewById<View>(R.id.homeEstimateRow).visibility = View.VISIBLE
+        val detail = if (short != null) Insights.cardDetail(snap, prefs.batteryKwh, plan, prefs.batteryReserve) else null
+        findViewById<TextView>(R.id.homeEstimateSub).apply { text = detail; visibility = if (detail != null) View.VISIBLE else View.GONE }
     }
 
     /** Today's totals under the flow: solar made, home used, share from the sun. */
@@ -987,7 +1104,13 @@ class MainActivity : AppCompatActivity() {
         val soFar = solarSoFar()
         todayV.text = "%.0f kWh".format(expected)
         val bar = findViewById<com.google.android.material.progressindicator.LinearProgressIndicator>(R.id.fcTodayBar)
-        if (soFar != null && expected > 0f) {
+        val sunDone = soFar != null && f.remainingToday() < 0.05f && java.time.LocalTime.now().hour >= 12
+        if (sunDone && soFar != null) {
+            // After sunset: what it actually made, with the forecast for comparison.
+            todayV.text = "%.1f kWh".format(soFar)
+            bar.visibility = View.VISIBLE; bar.progress = 100
+            findViewById<TextView>(R.id.fcTodaySub).text = "Done · forecast %.0f".format(f.kwh(today))
+        } else if (soFar != null && expected > 0f) {
             bar.visibility = View.VISIBLE
             bar.progress = (100 * soFar / expected).roundToInt().coerceIn(0, 100)
             findViewById<TextView>(R.id.fcTodaySub).text = "%.1f kWh so far".format(soFar)
@@ -1018,6 +1141,17 @@ class MainActivity : AppCompatActivity() {
         }
         tip.visibility = if (tipText != null) View.VISIBLE else View.GONE
         findViewById<TextView>(R.id.fcTip).text = tipText
+        // Sunnier tomorrow and a device with a grid backup today: offer to let it wait for the sun.
+        val action = findViewById<MaterialButton>(R.id.fcTipAction)
+        val backups = if (GoogleHome.supported() && ghConnected) HomeRules.rules(this).filter { it.enabled && it.backup } else emptyList()
+        val sunnier = tk != null && tk > expected * 1.25f
+        if (sunnier && backups.isNotEmpty()) {
+            action.visibility = View.VISIBLE
+            val skipped = HomeRules.backupSkippedToday(this)
+            val who = if (backups.size == 1) backups[0].name.lowercase() else "devices"
+            action.text = if (skipped) "Today's $who top-up is skipped · undo" else "Skip today's $who top-up from the grid"
+            action.setOnClickListener { HomeRules.skipBackupToday(this, !skipped); renderForecast() }
+        } else action.visibility = View.GONE
         val err = prefs.fcError
         status.visibility = if (err != null) View.VISIBLE else View.GONE
         status.text = err?.let { "⚠ $it Showing the forecast from ${time(f.fetchedAt)}." }
@@ -1199,8 +1333,9 @@ class MainActivity : AppCompatActivity() {
         v.findViewById<TextView>(R.id.statLabel).apply { text = label; if (largeText) maxLines = 2 }
         v.findViewById<TextView>(R.id.statValue).text = value
         v.contentDescription = "$label: $value"
-        if (bar != null) v.findViewById<com.google.android.material.progressindicator.LinearProgressIndicator>(R.id.statBar).apply {
-            progress = bar.coerceIn(0, 100); visibility = View.VISIBLE
+        // Every tile keeps the bar's space (hidden when it has no bar), so all three are the same height.
+        v.findViewById<com.google.android.material.progressindicator.LinearProgressIndicator>(R.id.statBar).apply {
+            if (bar != null) { progress = bar.coerceIn(0, 100); visibility = View.VISIBLE } else visibility = View.INVISIBLE
         }
         val lp = v.layoutParams as LinearLayout.LayoutParams
         if (box.childCount > 0) lp.marginStart = (8 * resources.displayMetrics.density).toInt()
@@ -1522,39 +1657,41 @@ class MainActivity : AppCompatActivity() {
     private fun setUpWidgets() {
         val list = findViewById<LinearLayout>(R.id.widgetsList)
         val items = listOf(
-            Triple(WidgetKind.ADAPTIVE, "Resizable", "2 × 1 to 4 × 3 · changes as you resize it"),
-            Triple(WidgetKind.CLASSIC, "Classic", "4 × 2 · battery, solar, home and grid"),
-            Triple(WidgetKind.RING, "Battery ring", "4 × 2 · battery ring with readings"),
-            Triple(WidgetKind.FLOW, "Energy flow", "4 × 3 · where power is flowing"),
-            Triple(WidgetKind.BIG, "Big battery", "2 × 2 · big battery percentage"),
-            Triple(WidgetKind.STRIP, "Strip", "2 × 1 · battery and solar"),
-            Triple(WidgetKind.DOT, "Battery dot", "1 × 1 · just the battery")
+            Triple(WidgetKind.ADAPTIVE, "Resizable", "2 × 1 to 4 × 3"),
+            Triple(WidgetKind.CLASSIC, "Classic", "4 × 2"),
+            Triple(WidgetKind.RING, "Battery ring", "4 × 2"),
+            Triple(WidgetKind.FLOW, "Energy flow", "4 × 3"),
+            Triple(WidgetKind.BIG, "Big battery", "2 × 2"),
+            Triple(WidgetKind.STRIP, "Strip", "2 × 1"),
+            Triple(WidgetKind.DOT, "Battery dot", "1 × 1")
         )
         val manager = AppWidgetManager.getInstance(this)
 
-        // Colour choice, shared with Settings
-        val chips = findViewById<com.google.android.material.chip.ChipGroup>(R.id.widgetsTheme)
+        // Colour choice, shared with Settings: a full-width button group like Appearance.
+        val group = findViewById<MaterialButtonToggleGroup>(R.id.widgetsTheme)
         val themes = listOf(WidgetTheme.DYNAMIC to "Dynamic", WidgetTheme.AUTO to "Match phone",
             WidgetTheme.LIGHT to "Light", WidgetTheme.DARK to "Dark")
         for ((theme, label) in themes) {
             if (theme == WidgetTheme.DYNAMIC && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) continue
-            val chip = com.google.android.material.chip.Chip(this).apply {
-                setChipDrawable(com.google.android.material.chip.ChipDrawable.createFromAttributes(
-                    this@MainActivity, null, 0, com.google.android.material.R.style.Widget_Material3_Chip_Filter))
+            val b = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
                 id = View.generateViewId()
                 text = label
-                isCheckable = true
-                isCheckedIconVisible = true
                 tag = theme
-                setOnClickListener {
-                    if (prefs.widgetTheme != theme) {
-                        prefs.widgetTheme = theme
-                        Widgets.updateAll(this@MainActivity)
-                        renderWidgetPreviews()
-                    }
-                }
+                minWidth = 0; minimumWidth = 0
+                setPadding((4 * dp).toInt(), paddingTop, (4 * dp).toInt(), paddingBottom)
+                isSingleLine = true
             }
-            chips.addView(chip)
+            // "Match phone" is the longest label, so it gets a little more room.
+            group.addView(b, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, if (theme == WidgetTheme.AUTO) 1.5f else 1f))
+        }
+        group.addOnButtonCheckedListener { g, id, checked ->
+            if (!checked) return@addOnButtonCheckedListener
+            val theme = g.findViewById<View>(id)?.tag as? WidgetTheme ?: return@addOnButtonCheckedListener
+            if (prefs.widgetTheme != theme) {
+                prefs.widgetTheme = theme
+                Widgets.updateAll(this@MainActivity)
+                renderWidgetPreviews()
+            }
         }
 
         for ((kind, name, desc) in items) {
@@ -1578,17 +1715,18 @@ class MainActivity : AppCompatActivity() {
     private val previewSize = mapOf(
         WidgetKind.CLASSIC to (320 to 150), WidgetKind.RING to (320 to 150), WidgetKind.FLOW to (300 to 224),
         WidgetKind.BIG to (160 to 160), WidgetKind.STRIP to (190 to 66), WidgetKind.DOT to (72 to 72),
-        WidgetKind.ADAPTIVE to (320 to 150)
+        WidgetKind.ADAPTIVE to (366 to 160)
     )
 
     /** Draws every widget preview with the real widget layout, current readings and colours. */
     private fun renderWidgetPreviews() {
         val list = findViewById<LinearLayout>(R.id.widgetsList) ?: return
-        val chips = findViewById<com.google.android.material.chip.ChipGroup>(R.id.widgetsTheme)
-        for (i in 0 until chips.childCount) {
-            val c = chips.getChildAt(i) as com.google.android.material.chip.Chip
-            c.isChecked = c.tag == prefs.widgetTheme
+        val group = findViewById<MaterialButtonToggleGroup>(R.id.widgetsTheme)
+        for (i in 0 until group.childCount) {
+            val b = group.getChildAt(i)
+            if (b.tag == prefs.widgetTheme && group.checkedButtonId != b.id) group.check(b.id)
         }
+        val manager = AppWidgetManager.getInstance(this)
         val d = resources.displayMetrics.density
         val areaW = resources.displayMetrics.widthPixels / d - 40 - 20 - 16
         val areaH = 156 - 16
@@ -1602,6 +1740,11 @@ class MainActivity : AppCompatActivity() {
         for (i in 0 until list.childCount) {
             val card = list.getChildAt(i)
             val kind = card.tag as? WidgetKind ?: continue
+            // Say which ones are already on the home screen.
+            val placed = runCatching { manager.getAppWidgetIds(ComponentName(this, kind.provider)).size }.getOrDefault(0)
+            val size = card.findViewById<TextView>(R.id.wDesc)
+            val base = (size.getTag(R.id.widget_size_text) as? String) ?: size.text.toString().also { size.setTag(R.id.widget_size_text, it) }
+            size.text = if (placed > 0) "$base · on your home screen" else base
             val area = card.findViewById<android.widget.FrameLayout>(R.id.wPreview)
             area.removeAllViews()
             area.background = wall.constantState?.newDrawable()?.mutate()
@@ -1611,7 +1754,17 @@ class MainActivity : AppCompatActivity() {
             try {
                 // The application context inflates plain views, as a launcher would (the activity
                 // would swap in AppCompat views, which refuse some widget calls).
-                holder.addView(Widgets.build(this, kind).apply(applicationContext, holder))
+                if (kind == WidgetKind.ADAPTIVE) {
+                    // The resizable one, shown small and medium, so it doesn't look like the battery ring.
+                    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+                    for ((k, sz) in listOf(WidgetKind.STRIP to (190 to 66), WidgetKind.BIG to (160 to 160))) {
+                        val cell = android.widget.FrameLayout(this)
+                        cell.addView(Widgets.build(this, k).apply(applicationContext, cell))
+                        row.addView(cell, LinearLayout.LayoutParams((sz.first * d).toInt(), (sz.second * d).toInt()).apply {
+                            if (row.childCount > 0) marginStart = (16 * d).toInt() })
+                    }
+                    holder.addView(row)
+                } else holder.addView(Widgets.build(this, kind).apply(applicationContext, holder))
             } catch (e: Exception) {
                 android.util.Log.w("WidgetPreview", "Couldn't draw the ${kind.name} preview", e)
                 continue  // a preview that can't be drawn is simply left out
@@ -2302,26 +2455,26 @@ class MainActivity : AppCompatActivity() {
     private fun renderSummaries() {
         fun sum(key: String, text: String) { (secView(key, "Sum") as TextView).text = text }
         val every = when (prefs.intervalMinutes) { 60 -> "every hour"; else -> "every ${prefs.intervalMinutes} min" }
-        sum("System", listOf(prefs.username.ifBlank { "Not signed in" }, "updates $every").joinToString(" · "))
+        sum("System", if (!prefs.isSignedIn) "Not signed in" else "${prefs.server.brand} · $every")
         val kwh = prefs.batteryKwh
         sum("Battery", (if (kwh > 0) "%.1f kWh".format(kwh) else "Size not set") + " · stops at ${prefs.batteryReserve}%")
         sum("Forecast", if (!prefs.fcEnabled) "Off" else when (prefs.fcSource) {
-            FcSource.SOLCAST -> "On · Solcast"
-            else -> "On · Forecast.Solar" + if (prefs.fcKwp > 0) " · %.1f kWp".format(prefs.fcKwp) else ""
+            FcSource.SOLCAST -> "Solcast"
+            else -> (if (prefs.fcKwp > 0) "%.1f kWp · ".format(prefs.fcKwp) else "") + "Forecast.Solar"
         })
         if (GoogleHome.available) sum("GHome", ghSummary())
-        sum("Appearance", when (prefs.appTheme) { "light" -> "Light"; "dark" -> "Dark"; else -> "Matches your phone" })
+        sum("Appearance", when (prefs.appTheme) { "light" -> "Light"; "dark" -> "Dark"; else -> "Match phone" })
         val placed = WidgetKind.entries.sumOf { android.appwidget.AppWidgetManager.getInstance(this)
             .getAppWidgetIds(android.content.ComponentName(this, it.provider)).size }
         val theme = when (prefs.widgetTheme) { WidgetTheme.DYNAMIC -> "Dynamic"; WidgetTheme.LIGHT -> "Light"; WidgetTheme.DARK -> "Dark"; else -> "Match phone" }
-        sum("Widgets", (if (placed == 0) "None on your home screen" else if (placed == 1) "1 on your home screen" else "$placed on your home screen") + " · $theme")
+        sum("Widgets", (if (placed == 0) "None placed" else "$placed placed") + " · $theme")
         val on = listOfNotNull(
             "battery low".takeIf { prefs.alertLow }, "grid off".takeIf { prefs.alertGridOff },
             "grid back".takeIf { prefs.alertGridBack }, "countdown".takeIf { prefs.outageCountdown },
             "offline".takeIf { prefs.alertOffline }, "summary".takeIf { prefs.alertSummary })
-        sum("Alerts", if (on.isEmpty()) "All off" else "${on.size} on: " + on.joinToString(", "))
-        sum("Watch", watchName?.let { "$it connected" } ?: "Tiles and complications for Wear OS")
-        sum("About", "Version " + packageManager.getPackageInfo(packageName, 0).versionName + " · backup, updates")
+        sum("Alerts", if (on.isEmpty()) "All off" else "${on.size} on")
+        sum("Watch", watchName?.let { "$it connected" } ?: "Wear OS tiles")
+        sum("About", "Version " + packageManager.getPackageInfo(packageName, 0).versionName)
     }
 
     // ---------------- Solar forecast settings ----------------

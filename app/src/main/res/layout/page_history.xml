@@ -143,6 +143,15 @@
                         android:indeterminate="true"
                         android:visibility="gone" />
                 </FrameLayout>
+                <!-- Day view: which way up the battery and grid lines are -->
+                <TextView
+                    android:id="@+id/histSignNote"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="Above 0: battery or grid supplying the house. Below 0: charging or exporting."
+                    android:textAppearance="?attr/textAppearanceBodySmall"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 

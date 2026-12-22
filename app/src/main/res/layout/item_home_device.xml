@@ -23,6 +23,7 @@
             android:background="@drawable/circle"
             android:backgroundTint="?attr/colorSurfaceContainerHighest">
             <ImageView
+                android:id="@+id/hdIcon"
                 android:layout_width="22dp"
                 android:layout_height="22dp"
                 android:layout_gravity="center"
@@ -49,10 +50,34 @@
                 android:textAppearance="?attr/textAppearanceBodySmall"
                 android:textColor="?attr/colorOnSurfaceVariant" />
         </LinearLayout>
+        <!-- "Rules off" / "Rules on" in Settings -->
+        <TextView
+            android:id="@+id/hdTag"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/tag_outline"
+            android:paddingStart="8dp"
+            android:paddingTop="3dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="3dp"
+            android:textAppearance="?attr/textAppearanceLabelMedium"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:visibility="gone" />
         <com.google.android.material.materialswitch.MaterialSwitch
             android:id="@+id/hdSwitch"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content" />
+        <!-- Drag to change the order (Settings, with more than one device) -->
+        <ImageView
+            android:id="@+id/hdHandle"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="4dp"
+            android:contentDescription="Drag to reorder"
+            android:padding="8dp"
+            android:src="@drawable/ic_drag"
+            android:visibility="gone"
+            app:tint="?attr/colorOnSurfaceVariant" />
     </LinearLayout>
     <View
         android:id="@+id/hdLine"

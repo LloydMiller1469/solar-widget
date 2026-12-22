@@ -71,6 +71,18 @@ object Insights {
         }
     }
 
+    /** The small line under the battery card's estimate: "until about 00:00 · stops at 25%", "with forecast". */
+    fun cardDetail(s: Snapshot, batteryKwh: Float, plan: ChargePlan? = null, reserve: Int = 0, now: Long = System.currentTimeMillis()): String? {
+        if (s.soc.isNaN() || abs(s.battW) < 50 || batteryKwh <= 0f) return null
+        if (plan != null) return "with the solar forecast"
+        if (!s.discharging) return null
+        val left = batteryKwh * (s.soc - reserve) / 100.0 / (abs(s.battW) / 1000.0) - (now - s.fetchedAt) / 3_600_000.0
+        if (left <= 0 || left > 24) return if (reserve > 0) "stops at $reserve%" else null
+        val at = java.time.Instant.ofEpochMilli(now + (left * 3_600_000).toLong()).atZone(java.time.ZoneId.systemDefault()).toLocalTime()
+        val until = "until about " + at.withMinute(at.minute / 5 * 5).format(DateTimeFormatter.ofPattern("HH:mm"))
+        return if (reserve > 0) "$until · stops at $reserve%" else until
+    }
+
     /** Home battery card: short, with the reason after a dot. "Full by 15:35 · with forecast", "8 h left · down to 25%". */
     fun cardEstimate(s: Snapshot, batteryKwh: Float, plan: ChargePlan? = null, reserve: Int = 0): String? {
         if (s.soc.isNaN() || abs(s.battW) < 50) return null

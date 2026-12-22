@@ -275,6 +275,23 @@ tapText "Google Home" && sleep 2 && {
   adb shell input keyevent KEYCODE_BACK; sleep 3
   shot GHomeAfter; }
 
+# Google Home with two example devices: the Home card, the trimmed section and a device's rules panel
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/.MainActivity --ez smokeTest true --ez exampleHome true
+sleep 4
+adb shell input swipe 160 520 160 200 400; sleep 1; shot GHomeCard
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/.MainActivity --ez smokeTest true --ez exampleHome true --es open settings
+sleep 4
+tapText "Google Home" && sleep 2 && {
+  adb shell input swipe 160 520 160 260 400; sleep 1; shot GHomeTrimmed
+  tapText "Geyser" && sleep 2 && {
+    crashed "device rules panel" && FAIL=1
+    shot DeviceRules
+    adb shell input swipe 160 560 160 160 400; sleep 1; shot DeviceRulesLower
+    adb shell input keyevent KEYCODE_BACK; sleep 1; }
+}
+
 # 11. Spring motion: the rest of the test runs with animations off, so switch them on and record a short clip
 pos() {
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null

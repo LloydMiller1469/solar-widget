@@ -114,13 +114,24 @@ object GoogleHome {
                     val kinds = types.joinToString("/") { it.javaClass.simpleName.removeSuffix("Device").removeSuffix("Impl") }.ifBlank { "unknown" }
                     val onOff = types.flatMap { it.traits() }.filterIsInstance<OnOff>().firstOrNull()
                     seen += "${device.name} (${kinds}${if (onOff == null) ", no on/off" else ""})"
-                    if (onOff != null) out += HomeDevice(device.id.id, device.name, roomOf[device.id.id].orEmpty(), onOff.onOff)
+                    if (onOff != null) out += HomeDevice(device.id.id, device.name, roomOf[device.id.id].orEmpty(), onOff.onOff, kindOf(kinds, device.name))
                 }
             }
         }
         ctx.getSharedPreferences("google_home", Context.MODE_PRIVATE).edit()
             .putString("shared", seen.joinToString(", ")).apply()
         return out.distinctBy { it.id }.sortedBy { it.name.lowercase() }
+    }
+
+    /** Geyser, plug, light or switch, from Google's device kind (and the name, as geyser controllers often show up as switches). */
+    private fun kindOf(kinds: String, name: String): String {
+        val k = kinds.lowercase(); val n = name.lowercase()
+        return when {
+            "waterheater" in k || "boiler" in k || "geyser" in n || "water heater" in n || "geyser" in k -> "geyser"
+            "light" in k && "switch" !in k -> "light"
+            "plugin" in k || "outlet" in k || "plug" in n -> "plug"
+            else -> "switch"
+        }
     }
 
     /** Switches one device. Throws if Google Home can't reach it. */

@@ -215,6 +215,15 @@
                                 android:textSize="14sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
+                        <!-- The detail under the estimate: "until about 00:00 · stops at 25%" -->
+                        <TextView
+                            android:id="@+id/homeEstimateSub"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="22dp"
+                            android:textColor="?attr/colorOnPrimaryContainer"
+                            android:textSize="12sp"
+                            android:visibility="gone" />
                     </LinearLayout>
                     <FrameLayout
                         android:layout_width="92dp"
@@ -231,6 +240,7 @@
                             app:trackCornerRadius="6dp"
                             app:trackThickness="10dp" />
                         <ImageView
+                            android:id="@+id/homeRingBolt"
                             android:layout_width="26dp"
                             android:layout_height="26dp"
                             android:layout_gravity="center"
@@ -583,13 +593,28 @@
                         app:cardBackgroundColor="?attr/colorTertiaryContainer"
                         app:cardCornerRadius="14dp"
                         app:strokeWidth="0dp">
-                        <TextView
-                            android:id="@+id/fcTip"
+                        <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:padding="12dp"
-                            android:textAppearance="?attr/textAppearanceBodyMedium"
-                            android:textColor="?attr/colorOnTertiaryContainer" />
+                            android:orientation="vertical">
+                            <TextView
+                                android:id="@+id/fcTip"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:padding="12dp"
+                                android:textAppearance="?attr/textAppearanceBodyMedium"
+                                android:textColor="?attr/colorOnTertiaryContainer" />
+                            <!-- When tomorrow is sunnier and a geyser has a backup: skip today's top-up -->
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/fcTipAction"
+                                style="@style/Widget.Material3.Button.TextButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="4dp"
+                                android:layout_marginTop="-8dp"
+                                android:textColor="?attr/colorOnTertiaryContainer"
+                                android:visibility="gone" />
+                        </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
                     <TextView
                         android:id="@+id/fcStatus"
