@@ -361,6 +361,8 @@ class MainActivity : AppCompatActivity() {
                 override fun onBindViewHolder(h: androidx.recyclerview.widget.RecyclerView.ViewHolder, pos: Int) {
                     val r = order[pos]; val st = states[r.id]; val row = h.itemView
                     row.findViewById<ImageView>(R.id.hdIcon).setImageResource(ghIcon(r.kind))
+                    paintLook(row.findViewById(R.id.hdIconBg), row.findViewById(R.id.hdIcon),
+                        DeviceTracks.look(r, st, DeviceTracks.get(this@MainActivity, r.id), with(HomeRules) { this@MainActivity.homePaused }), false)
                     row.findViewById<TextView>(R.id.hdName).text = r.name
                     // Room, state and rules on one line, so the name and drag handle have room.
                     row.findViewById<TextView>(R.id.hdSub).text = listOfNotNull(r.room.ifBlank { null },
