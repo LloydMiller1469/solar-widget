@@ -62,7 +62,8 @@ object GoogleHome {
                 ctx.applicationContext.getSharedPreferences("google_home", Context.MODE_PRIVATE).edit()
                     .putString("error", "Google Home hit a problem: ${e.javaClass.simpleName}${e.message?.let { ": $it" } ?: ""}").apply()
             }
-            val config = HomeConfig(coroutineContext = Dispatchers.IO + kotlinx.coroutines.SupervisorJob() + safety,
+            // No Job in here: Google's library runs its flows on this context, and flows don't allow one.
+            val config = HomeConfig(coroutineContext = Dispatchers.IO + safety,
                 factoryRegistry = FactoryRegistry(types = types, traits = traits))
             Home.getClient(ctx.applicationContext, homeConfig = config).also { client = it }
         }
