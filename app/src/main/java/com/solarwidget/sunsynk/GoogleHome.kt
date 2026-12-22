@@ -1,0 +1,111 @@
+package com.solarwidget.sunsynk
+
+import android.content.Context
+import android.os.Build
+import androidx.activity.ComponentActivity
+import androidx.annotation.RequiresApi
+import com.google.home.DeviceType
+import com.google.home.DeviceTypeFactory
+import com.google.home.FactoryRegistry
+import com.google.home.Home
+import com.google.home.HomeClient
+import com.google.home.HomeConfig
+import com.google.home.PermissionsResultStatus
+import com.google.home.PermissionsState
+import com.google.home.Trait
+import com.google.home.TraitFactory
+import com.google.home.matter.standard.BasicInformation
+import com.google.home.matter.standard.ColorTemperatureLightDevice
+import com.google.home.matter.standard.DimmableLightDevice
+import com.google.home.matter.standard.ExtendedColorLightDevice
+import com.google.home.matter.standard.GenericSwitchDevice
+import com.google.home.matter.standard.LevelControl
+import com.google.home.matter.standard.OnOff
+import com.google.home.matter.standard.OnOffLightDevice
+import com.google.home.matter.standard.OnOffLightSwitchDevice
+import com.google.home.matter.standard.OnOffPluginUnitDevice
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
+
+/** A device in the user's Google Home that turns on and off. */
+data class HomeDevice(val id: String, val name: String, val room: String, val isOn: Boolean?)
+
+/**
+ * Google Home: the devices the user shared with Solar Glance, read and switched through Google's Home APIs.
+ * Everything here needs Android 10 or newer; callers check [supported] first.
+ * Google's own screen asks the user which home and devices to share; nothing passes through any server of ours.
+ */
+object GoogleHome {
+    fun supported() = Build.VERSION.SDK_INT >= 29
+
+    @Volatile private var client: HomeClient? = null
+
+    @RequiresApi(29)
+    private fun client(ctx: Context): HomeClient = client ?: synchronized(this) {
+        client ?: run {
+            // Only the kinds of device that switch on and off: plugs, switches and lights.
+            val types: List<DeviceTypeFactory<out DeviceType>> = listOf(
+                OnOffPluginUnitDevice, OnOffLightSwitchDevice, GenericSwitchDevice, OnOffLightDevice,
+                DimmableLightDevice, ColorTemperatureLightDevice, ExtendedColorLightDevice)
+            val traits: List<TraitFactory<out Trait>> = listOf(OnOff, LevelControl, BasicInformation)
+            val config = HomeConfig(coroutineContext = Dispatchers.IO, factoryRegistry = FactoryRegistry(types = types, traits = traits))
+            Home.getClient(ctx.applicationContext, homeConfig = config).also { client = it }
+        }
+    }
+
+    /** Must be called from the activity's onCreate, so Google's permission screen can report back. */
+    fun register(activity: ComponentActivity) {
+        if (!supported()) return
+        runCatching { client(activity).registerActivityResultCallerForPermissions(activity) }
+    }
+
+    /** True once the user has shared at least one home with Solar Glance. */
+    suspend fun hasAccess(ctx: Context): Boolean {
+        if (!supported()) return false
+        return runCatching {
+            withTimeout(15_000) {
+                client(ctx).hasPermissions().first { it != PermissionsState.PERMISSIONS_STATE_UNINITIALIZED } == PermissionsState.GRANTED
+            }
+        }.getOrDefault(false)
+    }
+
+    /** Opens Google's screen to choose the home and devices. Returns true if the user allowed it. */
+    suspend fun requestAccess(ctx: Context): Boolean {
+        if (!supported()) return false
+        val result = client(ctx).requestPermissions(forceLaunch = true)
+        return result.status == PermissionsResultStatus.SUCCESS
+    }
+
+    /** Every shared device that turns on and off, with its room and whether it's on now. */
+    suspend fun devices(ctx: Context): List<HomeDevice> {
+        if (!supported()) return emptyList()
+        val out = ArrayList<HomeDevice>()
+        withTimeout(30_000) {
+            for (structure in client(ctx).structures().first()) {
+                val roomOf = HashMap<String, String>()
+                for (room in structure.rooms().first()) for (d in room.devices().first()) roomOf[d.id.id] = room.name
+                for (device in structure.devices().first()) {
+                    val onOff = device.types().first().flatMap { it.traits() }.filterIsInstance<OnOff>().firstOrNull() ?: continue
+                    out += HomeDevice(device.id.id, device.name, roomOf[device.id.id].orEmpty(), onOff.onOff)
+                }
+            }
+        }
+        return out.distinctBy { it.id }.sortedBy { it.name.lowercase() }
+    }
+
+    /** Switches one device. Throws if Google Home can't reach it. */
+    suspend fun set(ctx: Context, id: String, on: Boolean) {
+        if (!supported()) return
+        withTimeout(30_000) {
+            for (structure in client(ctx).structures().first()) {
+                val device = structure.devices().first().firstOrNull { it.id.id == id } ?: continue
+                val onOff = device.types().first().flatMap { it.traits() }.filterIsInstance<OnOff>().firstOrNull()
+                    ?: throw IllegalStateException("${device.name} can't be switched")
+                if (on) onOff.on() else onOff.off()
+                return@withTimeout
+            }
+            throw IllegalStateException("That device isn't shared with Solar Glance any more")
+        }
+    }
+}

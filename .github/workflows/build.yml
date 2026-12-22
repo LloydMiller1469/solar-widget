@@ -50,7 +50,7 @@ jobs:
       - name: Show signing certificate
         run: |
           APKSIGNER=$(ls -d $ANDROID_HOME/build-tools/*/apksigner | sort -V | tail -1)
-          $APKSIGNER verify --print-certs SolarWidget.apk | grep -E "SHA-256|DN"
+          $APKSIGNER verify --print-certs SolarWidget.apk | grep -E "SHA-256|SHA-1|DN"   # SHA-1 is what Google Cloud asks for (Google Home)
           # The phone and watch apps must share a key, or Wear OS won't let them talk to each other.
           A=$($APKSIGNER verify --print-certs SolarWidget.apk | grep SHA-256)
           B=$($APKSIGNER verify --print-certs SolarWidget-Wear.apk | grep SHA-256)

@@ -94,7 +94,7 @@ object Alerts {
         }
     }
 
-    private fun notify(context: Context, id: Int, title: String, text: String) {
+    fun notify(context: Context, id: Int, title: String, text: String) {
         if (Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         ensureChannel(context)

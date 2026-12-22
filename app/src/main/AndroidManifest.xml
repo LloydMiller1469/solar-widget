@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Google Home's library needs Android 10; the app still runs from Android 8 and only uses it on 10 and newer. -->
+    <uses-sdk tools:overrideLibrary="com.google.android.gms.home,com.google.android.gms.home.types,com.google.home" />
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />

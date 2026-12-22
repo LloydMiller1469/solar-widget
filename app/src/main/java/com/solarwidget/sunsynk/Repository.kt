@@ -45,6 +45,8 @@ class Repository(context: Context) {
             val solar = total(Role.SOLAR) ?: return@check null
             Triple(solar, total(Role.HOME) ?: 0f, total(Role.GRID) ?: total(Role.IMPORT) ?: 0f)
         }
+        // Google Home devices: switch them if their rules say so (best effort, never blocks the reading).
+        if (!example && GoogleHome.supported()) runCatching { kotlinx.coroutines.runBlocking { HomeRules.run(ctx, snap, extras.gridUp) } }
         snap
     }
 
