@@ -20,6 +20,16 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
+      - name: Unlock Google Home SDK
+        env:
+          SIGNING_PASSPHRASE: ${{ secrets.SIGNING_PASSPHRASE }}
+        run: |
+          if [ -f home-sdk/sdk.tar.gz.enc ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in home-sdk/key.pem.enc -out "$RUNNER_TEMP/k.pem" -pass env:SIGNING_PASSPHRASE
+            openssl pkeyutl -decrypt -inkey "$RUNNER_TEMP/k.pem" -pkeyopt rsa_padding_mode:oaep -in home-sdk/sdk.key.enc -out "$RUNNER_TEMP/sdk.key"
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -in home-sdk/sdk.tar.gz.enc -pass file:"$RUNNER_TEMP/sdk.key" | tar xz -C home-sdk
+            rm -f "$RUNNER_TEMP/k.pem" "$RUNNER_TEMP/sdk.key"
+          fi
       - name: Build (debug-signed; fine for screenshots)
         run: |
           chmod +x gradlew

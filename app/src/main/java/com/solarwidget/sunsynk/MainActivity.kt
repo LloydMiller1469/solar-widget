@@ -157,6 +157,10 @@ class MainActivity : AppCompatActivity() {
             "signin" -> showSignIn()   // store screenshots only (needs the test-mode flag)
             "widgets" -> showPage(R.id.navWidgets)
             "settings" -> showPage(R.id.navSettings)
+            // Screenshots only: the first Google Home device's panels
+            "device", "timers", "rules" -> { showPage(R.id.navHome); nav.post {
+                HomeRules.rules(this).firstOrNull()?.let { r ->
+                    when (what) { "device" -> openDeviceDetails(r.id); "timers" -> openTimers(r.id); else -> openDeviceRules(r.id) } } } }
         }
     }
 

@@ -57,6 +57,16 @@ start --es open widgets; sleep 3; shot widgets
 start --es open settings; sleep 2; shot settings
 start --es open signin; sleep 2; shot signin
 
+# Google Home: the geyser on spare solar, what it did, its timers and rules (example devices).
+start --ez exampleHome true; shot gh_home
+adb shell input swipe $((W / 2)) $((H * 6 / 10)) $((W / 2)) $((H * 4 / 10)) 400; sleep 1; shot gh_home_card
+start --ez exampleHome true --es open device; sleep 3; shot gh_details
+adb shell input swipe $((W / 2)) $((H * 7 / 10)) $((W / 2)) $((H * 3 / 10)) 400; sleep 1; shot gh_details_lower
+start --ez exampleHome true --es open timers; sleep 3; shot gh_timers
+start --ez exampleHome true --es open rules; sleep 3; shot gh_rules
+adb shell am force-stop $PKG; adb shell pm clear $PKG >/dev/null; adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
+start; start
+
 # Dark mode, same moment.
 adb shell cmd uimode night yes; sleep 2
 start; shot dark_home
