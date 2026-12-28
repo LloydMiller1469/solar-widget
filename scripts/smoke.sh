@@ -286,6 +286,7 @@ tapText "Geyser" && sleep 2 && {
   crashed "device details" && FAIL=1
   shot DeviceDetails
   adb shell input swipe 160 560 160 160 400; sleep 1; shot DeviceDetailsLower
+  tapText "id/ddWeek" && sleep 1 && shot DeviceWeekTip
   tapText "Timers" && sleep 2 && {
     crashed "timers" && FAIL=1
     shot Timers

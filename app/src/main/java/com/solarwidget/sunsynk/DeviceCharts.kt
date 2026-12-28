@@ -7,6 +7,8 @@ import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.View
 import com.google.android.material.color.MaterialColors
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Today's timeline for a device, 06:00 to 18:00 (wider if it ran outside those hours): when it was on, and,
@@ -61,49 +63,82 @@ class DeviceTimelineView(context: Context, attrs: AttributeSet? = null) : View(c
     }
 }
 
-/** The last 7 days: each day's heating (or running) time, split into solar and battery or grid. */
-class DeviceWeekView(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
-    private val dp = resources.displayMetrics.density
-    private var days: List<Triple<String, Double, Double>> = emptyList()   // label, minutes, solar share 0..1 (NaN = unknown)
-    var solarColor = 0
-    var otherColor = 0
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 10.5f * resources.displayMetrics.scaledDensity; textAlign = Paint.Align.CENTER }
+/** One day in the 7-day chart. */
+class WeekDay(val label: String, val title: String, val minutes: Double, val wh: Double, val solarWh: Double, val tracked: Boolean)
 
-    fun set(days: List<Triple<String, Double, Double>>, solarColor: Int, otherColor: Int) {
-        this.days = days; this.solarColor = solarColor; this.otherColor = otherColor
-        contentDescription = "Last 7 days: " + days.joinToString(", ") { "${it.first} ${DeviceTracks.dur(it.second)}" }
+/**
+ * The last 7 days: each day's heating (or running) time in hours, split into solar and battery or grid.
+ * Works like the history charts: an hour grid, and tap or drag across the bars to see a day's figures.
+ */
+class DeviceWeekView(context: Context, attrs: AttributeSet? = null) : ChartView(context, attrs) {
+    private var days: List<WeekDay> = emptyList()
+    private var solarColor = 0
+    private var otherColor = 0
+    private var verb = "Heated"
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val boldText = Paint(textPaint).apply { isFakeBoldText = true }
+
+    fun set(days: List<WeekDay>, solarColor: Int, otherColor: Int, verb: String) {
+        this.days = days; this.solarColor = solarColor; this.otherColor = otherColor; this.verb = verb
+        selected = -1
+        contentDescription = "Last 7 days: " + days.joinToString(", ") { "${it.label} ${DeviceTracks.dur(it.minutes)}" }
         invalidate()
     }
 
-    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), (96 * dp).toInt())
+    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), (150 * dp).toInt())
+
+    override fun fmtTick(v: Float): String =
+        if (v == 0f) "0" else if (abs(v - v.toInt()) < 1e-3f) "${v.toInt()} h" else "%.1f h".format(v)
+
+    override fun indexAt(x: Float): Int {
+        if (days.isEmpty()) return -1
+        return ((x - pl) / ((pr - pl) / days.size)).toInt().coerceIn(0, days.size - 1)
+    }
 
     override fun onDraw(c: Canvas) {
         if (days.isEmpty()) return
-        val max = maxOf(60.0, days.maxOf { it.second })
-        val colW = width.toFloat() / days.size
-        val barW = minOf(20 * dp, colW * 0.5f)
-        val base = height - 20 * dp
-        val top = 4 * dp
-        text.color = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant)
-        days.forEachIndexed { i, (label, min, share) ->
-            val cx = colW * i + colW / 2
-            val h = ((base - top) * (min / max)).toFloat()
-            if (min > 0) {
-                val s = if (share.isNaN()) 1.0 else share
-                val solarH = (h * s).toFloat()
-                p.color = solarColor
-                c.drawRoundRect(RectF(cx - barW / 2, base - solarH, cx + barW / 2, base), 3 * dp, 3 * dp, p)
-                if (h - solarH > 0.5f) {
-                    p.color = otherColor
-                    c.drawRoundRect(RectF(cx - barW / 2, base - h, cx + barW / 2, base - solarH + 2 * dp), 3 * dp, 3 * dp, p)
+        scale(0f, maxOf(2f, (days.maxOf { it.minutes } / 60).toFloat()), null)
+        layoutPlot()
+        drawGrid(c)
+        val group = (pr - pl) / days.size
+        val barW = minOf(22 * dp, group * 0.55f)
+        val base = y(0f)
+        days.forEachIndexed { i, d ->
+            val cx = pl + group * i + group / 2
+            val alpha = if (selected >= 0 && selected != i) 110 else 255
+            val top = y((d.minutes / 60).toFloat())
+            if (d.minutes > 0) {
+                val share = if (d.wh > 0) (d.solarWh / d.wh).coerceIn(0.0, 1.0) else 1.0
+                val split = base - (base - top) * share.toFloat()
+                p.color = solarColor; p.alpha = alpha
+                c.drawRoundRect(RectF(cx - barW / 2, split, cx + barW / 2, base), 3 * dp, 3 * dp, p)
+                if (split - top > 0.5f) {
+                    p.color = otherColor; p.alpha = alpha
+                    c.drawRoundRect(RectF(cx - barW / 2, top, cx + barW / 2, minOf(base, split + 3 * dp)), 3 * dp, 3 * dp, p)
                 }
-            } else {
-                p.color = MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceContainerHighest)
-                c.drawRoundRect(RectF(cx - barW / 2, base - 3 * dp, cx + barW / 2, base), 2 * dp, 2 * dp, p)
             }
-            text.isFakeBoldText = i == days.lastIndex
-            c.drawText(label, cx, base + 15 * dp, text)
+            val paint = if (i == days.lastIndex) boldText else textPaint
+            val w = paint.measureText(d.label)
+            c.drawText(d.label, cx - w / 2, height - paddingBottom - 2 * dp, paint)
+        }
+        if (selected in days.indices) {
+            val d = days[selected]
+            val lines = mutableListOf(d.title)
+            when {
+                !d.tracked -> lines += "Not tracked yet"
+                d.minutes < 0.5 -> lines += "Didn't run"
+                else -> {
+                    lines += "$verb ${DeviceTracks.dur(d.minutes)}"
+                    if (d.wh > 0) {
+                        lines += "Energy ${DeviceTracks.kwh(d.wh)}"
+                        val pct = (d.solarWh / d.wh * 100).roundToInt()
+                        lines += "Solar $pct% · battery or grid ${100 - pct}%"
+                    }
+                }
+            }
+            val cx = pl + group * (selected + 0.5f)
+            c.drawLine(cx, pt, cx, base, markerPaint)
+            drawTip(c, cx, lines)
         }
     }
 }

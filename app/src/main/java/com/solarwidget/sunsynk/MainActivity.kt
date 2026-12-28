@@ -786,14 +786,20 @@ class MainActivity : AppCompatActivity() {
         // The last 7 days.
         val week = DeviceTracks.week(this, id)
         val names = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+        val months = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+        // Days before tracking began show as "not tracked yet" rather than "didn't run".
+        val firstTracked = week.indexOfFirst { it.second != null }
         val days = week.mapIndexed { i, (d, s) ->
-            val m = (if (r.isGeyser) s?.heatMin else s?.onMin)?.toDouble() ?: 0.0
-            Triple(if (i == week.lastIndex) "Today" else names[d.dayOfWeek.value - 1], m,
-                if ((s?.wh ?: 0) > 0) s!!.solarWh.toDouble() / s.wh else Double.NaN)
+            val today = i == week.lastIndex
+            WeekDay(if (today) "Today" else names[d.dayOfWeek.value - 1],
+                (if (today) "Today" else names[d.dayOfWeek.value - 1]) + ", ${d.dayOfMonth} ${months[d.monthValue - 1]}",
+                ((if (r.isGeyser) s?.heatMin else s?.onMin) ?: 0).toDouble(), (s?.wh ?: 0).toDouble(), (s?.solarWh ?: 0).toDouble(),
+                s != null || (firstTracked in 0..i))
         }
-        v.findViewById<DeviceWeekView>(R.id.ddWeek).set(days, getColor(R.color.chart_solar), getColor(R.color.chart_grid))
+        v.findViewById<DeviceWeekView>(R.id.ddWeek).set(days, getColor(R.color.chart_solar), getColor(R.color.chart_grid),
+            if (r.isGeyser) "Heated" else "On for")
         legend(v.findViewById(R.id.ddWeekLegend), listOf(getColor(R.color.chart_solar) to "Solar", getColor(R.color.chart_grid) to "Battery or grid"))
-        val totalMin = days.sumOf { it.second }
+        val totalMin = days.sumOf { it.minutes }
         val totalWh = week.sumOf { it.second?.wh ?: 0 }
         val solarWh = week.sumOf { it.second?.solarWh ?: 0 }
         v.findViewById<TextView>(R.id.ddWeekSum).text = when {

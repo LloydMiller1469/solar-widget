@@ -83,7 +83,7 @@ abstract class ChartView(context: Context, attrs: AttributeSet?) : View(context,
         pb = height - paddingBottom - textPaint.textSize - 6 * dp
     }
 
-    protected fun fmtTick(v: Float): String {
+    protected open fun fmtTick(v: Float): String {
         val s = if (abs(v - v.toInt()) < 1e-3f) v.toInt().toString() else "%.1f".format(v)
         return if (percent) "$s%" else s
     }
