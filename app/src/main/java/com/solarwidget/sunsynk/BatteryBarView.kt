@@ -16,7 +16,8 @@ import kotlin.math.sin
 
 /**
  * The battery on Home: a wide bar that fills and drains, with a soft liquid edge, a dashed line at the
- * inverter's cut-off and the level in big numbers. The edge ripples gently while power flows in or out.
+ * inverter's cut-off and the level in big numbers. The edge ripples gently while power flows in or out,
+ * and stays still when the battery is resting or full.
  */
 class BatteryBarView(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
     private val dp = resources.displayMetrics.density
