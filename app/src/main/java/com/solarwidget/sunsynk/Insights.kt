@@ -83,6 +83,35 @@ object Insights {
         return if (reserve > 0) "$until · stops at $reserve%" else until
     }
 
+    /**
+     * The short detail beside the Home battery card's estimate, without the cut-off (the bar shows it):
+     * "until about 23:40", "lasts through the night", "with the solar forecast", "about 2 h 20 min to go".
+     */
+    fun homeDetail(s: Snapshot, batteryKwh: Float, plan: ChargePlan? = null, reserve: Int = 0, now: Long = System.currentTimeMillis()): String? {
+        if (s.soc.isNaN() || abs(s.battW) < 50 || batteryKwh <= 0f) return null
+        if (plan != null) return "with the solar forecast"
+        val kw = abs(s.battW) / 1000.0
+        if (s.charging) {
+            if (s.soc >= 99) return null
+            val hours = batteryKwh * (100 - s.soc) / 100.0 / kw
+            return if (hours in 0.05..24.0) "about ${duration(hours)} to go" else null
+        }
+        if (!s.discharging) return null
+        val left = batteryKwh * (s.soc - reserve) / 100.0 / kw - (now - s.fetchedAt) / 3_600_000.0
+        if (left <= 0) return null
+        val end = java.time.Instant.ofEpochMilli(now + (left * 3_600_000).toLong()).atZone(java.time.ZoneId.systemDefault())
+        val today = java.time.LocalDate.now()
+        val nowTime = java.time.LocalTime.now()
+        // In the evening or at night: does it last until the sun's back (about 07:00)?
+        if (nowTime.hour >= 17 || nowTime.hour < 6) {
+            val morning = (if (nowTime.hour >= 17) today.plusDays(1) else today).atTime(7, 0).atZone(java.time.ZoneId.systemDefault())
+            if (!end.isBefore(morning)) return "lasts through the night"
+        }
+        if (left > 24) return "more than a day at this rate"
+        val t = end.toLocalTime()
+        return "until about " + t.withMinute(t.minute / 5 * 5).format(DateTimeFormatter.ofPattern("HH:mm"))
+    }
+
     /** Home battery card: short, with the reason after a dot. "Full by 15:35 · with forecast", "8 h left · down to 25%". */
     fun cardEstimate(s: Snapshot, batteryKwh: Float, plan: ChargePlan? = null, reserve: Int = 0): String? {
         if (s.soc.isNaN() || abs(s.battW) < 50) return null

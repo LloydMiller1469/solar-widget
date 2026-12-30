@@ -1,0 +1,29 @@
+<resources>
+    <!-- The battery card: what the battery is doing, by colour -->
+    <color name="bc_amber_bg">#FFFFE3B3</color>
+    <color name="bc_amber_fg">#FF5C3A00</color>
+    <color name="bc_amber_fill1">#FFE7A23A</color>
+    <color name="bc_amber_fill2">#FFF4BE5E</color>
+    <color name="bc_green_bg">#FFD3F1D6</color>
+    <color name="bc_green_fg">#FF14521F</color>
+    <color name="bc_green_fill1">#FF3E9B4F</color>
+    <color name="bc_green_fill2">#FF6CC07A</color>
+    <color name="bc_red_bg">#FFFFD8D3</color>
+    <color name="bc_red_fg">#FF8C1D18</color>
+    <color name="bc_red_fill1">#FFD9534A</color>
+    <color name="bc_red_fill2">#FFEE8A80</color>
+    <color name="bc_track">#8CFFFFFF</color>
+    <!-- Text colour for "the battery" in the sentence while it runs the house -->
+    <color name="text_battery_out">#FFB9780F</color>
+    <!-- Soft tints behind each part of Live, the section icons and the tiles -->
+    <color name="tint_solar">#FFFFF0C7</color>
+    <color name="tint_solar_soft">#FFFFF7E0</color>
+    <color name="tint_home">#FFE1EAFB</color>
+    <color name="tint_grid">#FFEEE6FA</color>
+    <color name="tint_batt">#FFD9F2E1</color>
+    <color name="tint_batt_out">#FFFFE8C2</color>
+    <color name="tint_sun_share">#FFE3F4E6</color>
+    <color name="ink_solar">#FF8A5A00</color>
+    <color name="ink_sun_share">#FF2E6B3F</color>
+    <color name="sun_glow">#88FFD25A</color>
+</resources>

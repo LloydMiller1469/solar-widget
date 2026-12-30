@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A soft sun in the corner of tomorrow's forecast tile -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <gradient android:type="radial" android:gradientRadius="50%" android:startColor="@color/sun_glow" android:endColor="#00FFD25A" />
+</shape>

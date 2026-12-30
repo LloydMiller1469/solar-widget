@@ -216,8 +216,11 @@ class LineChartView(context: Context, attrs: AttributeSet? = null) : ChartView(c
             if (l.fill) {
                 val f = Path(path)
                 f.lineTo(x(l.xs.last()), base); f.lineTo(x(l.xs.first()), base); f.close()
-                fillPaint.color = l.color; fillPaint.alpha = 46
+                // A soft gradient: stronger near the line, fading to nothing at the bottom.
+                val c0 = (l.color and 0x00FFFFFF) or (100 shl 24); val c1 = (l.color and 0x00FFFFFF) or (6 shl 24)
+                fillPaint.shader = android.graphics.LinearGradient(0f, pt, 0f, base, c0, c1, android.graphics.Shader.TileMode.CLAMP)
                 canvas.drawPath(f, fillPaint)
+                fillPaint.shader = null
             }
             linePaint.color = l.color
             linePaint.pathEffect = if (l.dashed) dash else null

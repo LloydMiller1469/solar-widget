@@ -324,7 +324,7 @@ for k in window_animation_scale transition_animation_scale animator_duration_sca
 adb shell am force-stop $PKG
 adb shell am start -W -n $PKG/.MainActivity --ez smokeTest true
 sleep 5
-P_HISTORY=$(pos History); P_WIDGETS=$(pos Widgets); P_SETTINGS=$(pos Settings); P_RING=$(pos id/homeRing)
+P_HISTORY=$(pos History); P_WIDGETS=$(pos Widgets); P_SETTINGS=$(pos Settings); P_RING=$(pos id/homeBattBar)
 adb shell input tap $P_SETTINGS; sleep 2
 P_BATTERY=$(pos Battery); P_FORECAST=$(pos "Solar forecast"); P_HOME=$(pos Home)
 adb shell input tap $P_HOME; sleep 2

@@ -161,93 +161,105 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
+            <!-- The battery: a bar that fills and drains, coloured by what it's doing -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/homeBatteryCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="14dp"
-                app:cardBackgroundColor="?attr/colorPrimaryContainer"
-                app:cardCornerRadius="28dp"
+                app:cardBackgroundColor="@color/bc_green_bg"
+                app:cardCornerRadius="30dp"
                 app:strokeWidth="0dp">
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:padding="20dp">
+                    android:orientation="vertical"
+                    android:paddingStart="16dp"
+                    android:paddingTop="16dp"
+                    android:paddingEnd="16dp"
+                    android:paddingBottom="18dp">
                     <LinearLayout
-                        android:layout_width="0dp"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Battery"
-                            android:textAppearance="?attr/textAppearanceTitleSmall"
-                            android:textColor="?attr/colorOnPrimaryContainer" />
-                        <TextView
-                            android:id="@+id/homeSoc"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="--%"
-                            android:textColor="?attr/colorOnSurface"
-                            android:textSize="48sp" />
-                        <LinearLayout
-                            android:id="@+id/homeEstimateRow"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+                        <FrameLayout
+                            android:id="@+id/homeBattIconBg"
+                            android:layout_width="32dp"
+                            android:layout_height="32dp"
+                            android:background="@drawable/circle"
+                            android:backgroundTint="#99FFFFFF">
                             <ImageView
-                                android:layout_width="16dp"
-                                android:layout_height="16dp"
-                                android:src="@drawable/ic_clock"
-                                app:tint="?attr/colorOnPrimaryContainer"
-                                android:importantForAccessibility="no" />
-                            <TextView
-                                android:id="@+id/homeEstimate"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="6dp"
-                                android:textColor="?attr/colorOnPrimaryContainer"
-                                android:textSize="14sp"
-                                android:textStyle="bold" />
-                        </LinearLayout>
-                        <!-- The detail under the estimate: "until about 00:00 · stops at 25%" -->
+                                android:id="@+id/homeBattIcon"
+                                android:layout_width="17dp"
+                                android:layout_height="17dp"
+                                android:layout_gravity="center"
+                                android:importantForAccessibility="no"
+                                android:src="@drawable/ic_battery" />
+                        </FrameLayout>
+                        <TextView
+                            android:id="@+id/homeBattState"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:maxLines="1"
+                            android:ellipsize="end"
+                            android:text="Battery"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+                        <ImageView
+                            android:id="@+id/homeBattFlowIcon"
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_arrow_down"
+                            android:visibility="gone" />
+                        <TextView
+                            android:id="@+id/homeBattFlow"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="2dp"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                    <com.solarwidget.sunsynk.BatteryBarView
+                        android:id="@+id/homeBattBar"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp" />
+                    <LinearLayout
+                        android:id="@+id/homeEstimateRow"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+                        <ImageView
+                            android:id="@+id/homeEstimateIcon"
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_clock" />
+                        <TextView
+                            android:id="@+id/homeEstimate"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:textSize="21sp"
+                            android:textStyle="bold" />
+                        <!-- "until about 23:40", "lasts through the night", "with the solar forecast" -->
                         <TextView
                             android:id="@+id/homeEstimateSub"
-                            android:layout_width="wrap_content"
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="22dp"
-                            android:textColor="?attr/colorOnPrimaryContainer"
-                            android:textSize="12sp"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:alpha="0.8"
+                            android:maxLines="2"
+                            android:textSize="13sp"
                             android:visibility="gone" />
                     </LinearLayout>
-                    <FrameLayout
-                        android:layout_width="92dp"
-                        android:layout_height="92dp">
-                        <com.google.android.material.progressindicator.CircularProgressIndicator
-                            android:id="@+id/homeRing"
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:max="100"
-                            app:indicatorColor="?attr/colorPrimary"
-                            app:indicatorInset="0dp"
-                            app:indicatorSize="88dp"
-                            app:trackColor="?attr/colorSurface"
-                            app:trackCornerRadius="6dp"
-                            app:trackThickness="10dp" />
-                        <ImageView
-                            android:id="@+id/homeRingBolt"
-                            android:layout_width="26dp"
-                            android:layout_height="26dp"
-                            android:layout_gravity="center"
-                            android:src="@drawable/ic_bolt"
-                            app:tint="?attr/colorPrimary"
-                            android:importantForAccessibility="no" />
-                    </FrameLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
@@ -272,7 +284,18 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
                         android:orientation="horizontal">
+                        <ImageView
+                            android:layout_width="28dp"
+                            android:layout_height="28dp"
+                            android:layout_marginEnd="8dp"
+                            android:background="@drawable/circle"
+                            android:backgroundTint="@color/tint_home"
+                            android:importantForAccessibility="no"
+                            android:padding="6dp"
+                            android:src="@drawable/ic_home"
+                            app:tint="@color/chart_home" />
                         <TextView
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
@@ -313,9 +336,20 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
                         android:orientation="horizontal"
                         android:paddingStart="4dp"
                         android:paddingEnd="4dp">
+                        <ImageView
+                            android:layout_width="28dp"
+                            android:layout_height="28dp"
+                            android:layout_marginEnd="8dp"
+                            android:background="@drawable/circle"
+                            android:backgroundTint="@color/tint_batt"
+                            android:importantForAccessibility="no"
+                            android:padding="6dp"
+                            android:src="@drawable/ic_bolt"
+                            app:tint="@color/chart_battery" />
                         <TextView
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
@@ -365,20 +399,30 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:paddingStart="12dp"
+                    android:paddingStart="14dp"
                     android:paddingEnd="6dp"
-                    android:paddingTop="4dp"
+                    android:paddingTop="6dp"
                     android:paddingBottom="8dp">
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
+                        <ImageView
+                            android:layout_width="28dp"
+                            android:layout_height="28dp"
+                            android:layout_marginEnd="8dp"
+                            android:background="@drawable/circle"
+                            android:backgroundTint="?attr/colorPrimaryContainer"
+                            android:importantForAccessibility="no"
+                            android:padding="6dp"
+                            android:src="@drawable/ic_nav_history"
+                            app:tint="?attr/colorOnPrimaryContainer" />
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="Today"
-                            android:textAppearance="?attr/textAppearanceTitleSmall" />
+                            android:textAppearance="?attr/textAppearanceTitleMedium" />
                         <TextView
                             android:id="@+id/homeTodayLegend"
                             android:layout_width="0dp"
@@ -435,6 +479,16 @@
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
                         android:paddingStart="4dp">
+                        <ImageView
+                            android:layout_width="28dp"
+                            android:layout_height="28dp"
+                            android:layout_marginEnd="8dp"
+                            android:background="@drawable/circle"
+                            android:backgroundTint="@color/tint_solar"
+                            android:importantForAccessibility="no"
+                            android:padding="6dp"
+                            android:src="@drawable/ic_sun"
+                            app:tint="@color/chart_solar" />
                         <TextView
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
@@ -464,8 +518,8 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            app:cardBackgroundColor="?attr/colorSurface"
-                            app:cardCornerRadius="16dp"
+                            app:cardBackgroundColor="@color/tint_solar_soft"
+                            app:cardCornerRadius="18dp"
                             app:strokeWidth="0dp">
                             <LinearLayout
                                 android:layout_width="match_parent"
@@ -526,9 +580,18 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            app:cardBackgroundColor="?attr/colorSurface"
-                            app:cardCornerRadius="16dp"
+                            app:cardBackgroundColor="@color/tint_solar"
+                            app:cardCornerRadius="18dp"
                             app:strokeWidth="0dp">
+                            <View
+                                android:id="@+id/fcGlow"
+                                android:layout_width="90dp"
+                                android:layout_height="90dp"
+                                android:layout_gravity="top|end"
+                                android:layout_marginTop="-30dp"
+                                android:layout_marginEnd="-30dp"
+                                android:background="@drawable/sun_glow"
+                                android:importantForAccessibility="no" />
                             <LinearLayout
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
@@ -591,7 +654,7 @@
                         android:layout_marginTop="10dp"
                         android:visibility="gone"
                         app:cardBackgroundColor="?attr/colorTertiaryContainer"
-                        app:cardCornerRadius="14dp"
+                        app:cardCornerRadius="18dp"
                         app:strokeWidth="0dp">
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -601,9 +664,12 @@
                                 android:id="@+id/fcTip"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
+                                android:drawablePadding="10dp"
                                 android:padding="12dp"
                                 android:textAppearance="?attr/textAppearanceBodyMedium"
-                                android:textColor="?attr/colorOnTertiaryContainer" />
+                                android:textColor="?attr/colorOnTertiaryContainer"
+                                app:drawableStartCompat="@drawable/ic_bolt"
+                                app:drawableTint="?attr/colorOnTertiaryContainer" />
                             <!-- When tomorrow is sunnier and a geyser has a backup: skip today's top-up -->
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/fcTipAction"

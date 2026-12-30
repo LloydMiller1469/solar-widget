@@ -1,0 +1,26 @@
+<resources>
+    <color name="bc_amber_bg">#FF4A3300</color>
+    <color name="bc_amber_fg">#FFFFDDA8</color>
+    <color name="bc_amber_fill1">#FFB97A12</color>
+    <color name="bc_amber_fill2">#FFE0A23C</color>
+    <color name="bc_green_bg">#FF0F3A1A</color>
+    <color name="bc_green_fg">#FFB4ECBE</color>
+    <color name="bc_green_fill1">#FF2F7D3E</color>
+    <color name="bc_green_fill2">#FF4FA960</color>
+    <color name="bc_red_bg">#FF4F1612</color>
+    <color name="bc_red_fg">#FFFFDAD5</color>
+    <color name="bc_red_fill1">#FFA3342C</color>
+    <color name="bc_red_fill2">#FFC95A50</color>
+    <color name="bc_track">#40000000</color>
+    <color name="text_battery_out">#FFF2B64A</color>
+    <color name="tint_solar">#FF43360C</color>
+    <color name="tint_solar_soft">#FF332A10</color>
+    <color name="tint_home">#FF1F2D45</color>
+    <color name="tint_grid">#FF2E2644</color>
+    <color name="tint_batt">#FF163A24</color>
+    <color name="tint_batt_out">#FF46320A</color>
+    <color name="tint_sun_share">#FF1A3522</color>
+    <color name="ink_solar">#FFF2C566</color>
+    <color name="ink_sun_share">#FF9FDCAE</color>
+    <color name="sun_glow">#55FFD25A</color>
+</resources>

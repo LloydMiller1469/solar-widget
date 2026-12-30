@@ -990,29 +990,74 @@ class MainActivity : AppCompatActivity() {
      * so it never flashes 0%.
      */
     private fun springRing(snap: Snapshot) {
-        val ring = findViewById<CircularProgressIndicator>(R.id.homeRing)
-        val socView = findViewById<TextView>(R.id.homeSoc)
+        val bar = findViewById<BatteryBarView>(R.id.homeBattBar)
         ringText = snap.socText
-        if (snap.soc.isNaN()) { ringSpring?.cancel(); ring.setProgressCompat(0, false); socView.text = ringText; return }
+        bar.reserve = prefs.batteryReserve
+        if (snap.soc.isNaN()) { ringSpring?.cancel(); bar.level = 0f; bar.text = ringText; return }
         ringTarget = snap.soc.toFloat().coerceIn(0f, 100f)
         val count = !ringFirst
         val start = {
             ringSpring = Motion.value(ringSpring, ringShown, ringTarget, 0.7f, 140f, 0.1f, step = { v ->
                 ringShown = v
-                val c = v.coerceIn(0f, 100f)
-                ring.setProgressCompat(c.roundToInt(), false)
-                if (count) socView.text = "${c.roundToInt()}%"
-            }, done = { socView.text = ringText })
+                bar.level = v.coerceIn(0f, 100f)
+                if (count) bar.text = "${v.coerceIn(0f, 100f).roundToInt()}%"
+            }, done = { bar.text = ringText })
         }
         if (ringFirst && Motion.on()) {
             ringFirst = false
-            ring.setProgressCompat(0, false); socView.text = ringText
-            ring.postDelayed({ start() }, 350)
+            bar.level = 0f; bar.text = ringText
+            bar.postDelayed({ start() }, 350)
         } else {
-            if (ringFirst) socView.text = ringText
+            if (ringFirst) bar.text = ringText
             ringFirst = false
             start()
         }
+    }
+
+    /** The battery card's colours, heading and flow for what the battery is doing. */
+    private fun paintBatteryCard(snap: Snapshot?) {
+        val card = findViewById<com.google.android.material.card.MaterialCardView>(R.id.homeBatteryCard)
+        val idle = 30.0
+        val charging = snap != null && snap.charging && kotlin.math.abs(snap.battW) > idle
+        val discharging = snap != null && snap.discharging && kotlin.math.abs(snap.battW) > idle
+        val gridOff = prefs.gridUp == false
+        val hour = java.time.LocalTime.now().hour
+        val night = hour >= 18 || hour < 5
+        data class Look(val bg: Int, val fg: Int, val f1: Int, val f2: Int)
+        val look = when {
+            gridOff -> Look(R.color.bc_red_bg, R.color.bc_red_fg, R.color.bc_red_fill1, R.color.bc_red_fill2)
+            discharging -> Look(R.color.bc_amber_bg, R.color.bc_amber_fg, R.color.bc_amber_fill1, R.color.bc_amber_fill2)
+            else -> Look(R.color.bc_green_bg, R.color.bc_green_fg, R.color.bc_green_fill1, R.color.bc_green_fill2)
+        }
+        val fg = getColor(look.fg)
+        card.setCardBackgroundColor(getColor(look.bg))
+        findViewById<BatteryBarView>(R.id.homeBattBar).setColors(getColor(look.f1), getColor(look.f2), fg, getColor(R.color.bc_track), charging || discharging)
+        val (icon, state) = when {
+            gridOff && discharging -> R.drawable.ic_grid to "Grid off · on battery"
+            gridOff -> R.drawable.ic_grid to "Grid off"
+            charging && snap!!.pvW > 50 -> R.drawable.ic_sun to "Charging from the sun"
+            charging -> R.drawable.ic_bolt to "Charging"
+            discharging && night -> R.drawable.ic_moon to "On battery tonight"
+            discharging -> R.drawable.ic_battery to "On battery"
+            snap != null && !snap.soc.isNaN() && snap.soc >= 99 -> R.drawable.ic_battery to "Full"
+            else -> R.drawable.ic_battery to "Battery"
+        }
+        findViewById<ImageView>(R.id.homeBattIcon).apply { setImageResource(icon); imageTintList = ColorStateList.valueOf(fg) }
+        findViewById<TextView>(R.id.homeBattState).apply { text = state; setTextColor(fg) }
+        val flowIcon = findViewById<ImageView>(R.id.homeBattFlowIcon)
+        val flowText = findViewById<TextView>(R.id.homeBattFlow)
+        if (charging || discharging) {
+            flowIcon.visibility = View.VISIBLE
+            flowIcon.setImageResource(if (charging) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down)
+            flowIcon.imageTintList = ColorStateList.valueOf(fg)
+            flowText.text = Snapshot.power(kotlin.math.abs(snap!!.battW))
+            flowText.contentDescription = (if (charging) "Charging at " else "Supplying ") + flowText.text
+        } else { flowIcon.visibility = View.GONE; flowText.text = "" }
+        flowText.setTextColor(fg)
+        findViewById<ImageView>(R.id.homeEstimateIcon).imageTintList = ColorStateList.valueOf(fg)
+        findViewById<TextView>(R.id.homeEstimate).setTextColor(fg)
+        findViewById<TextView>(R.id.homeEstimateSub).setTextColor(fg)
+        card.contentDescription = "Battery ${snap?.socText ?: ""}, $state"
     }
 
     private val sectionOpen = mutableMapOf<String, Boolean>()
@@ -1297,6 +1342,8 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.homeTodayMore).setOnClickListener { showPage(R.id.navHistory) }
         findViewById<View>(R.id.homeForecastCard).setOnClickListener { openForecast() }
         findViewById<View>(R.id.fcMore).setOnClickListener { openForecast() }
+        // Keep the sun glow inside tomorrow's rounded tile.
+        (findViewById<View>(R.id.fcGlow).parent as View).clipToOutline = true
         findViewById<View>(R.id.fcHintSetUp).setOnClickListener {
             showPage(R.id.navSettings)
             findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.fcSwitch).isChecked = true
@@ -1363,22 +1410,22 @@ class MainActivity : AppCompatActivity() {
             sentence.text = "Waiting for the first reading…"
             findViewById<View>(R.id.homeEstimateRow).visibility = View.GONE
             findViewById<View>(R.id.homeEstimateSub).visibility = View.GONE
+            paintBatteryCard(null)
             return
         }
         renderCompactFlow(snap)
-        sentence.text = Insights.sentence(snap, prefs.gridUp,
-            getColor(R.color.text_solar), getColor(R.color.chart_battery), getColor(R.color.chart_grid))
+        // "the battery" in the same colour as the card: amber while it runs the house, green while it charges.
+        val battInk = if (snap.discharging && kotlin.math.abs(snap.battW) > 50) getColor(R.color.text_battery_out) else getColor(R.color.chart_battery)
+        sentence.text = Insights.sentence(snap, prefs.gridUp, getColor(R.color.text_solar), battInk, getColor(R.color.chart_grid))
+        paintBatteryCard(snap)
         springRing(snap)
-        // The bolt only while charging; running the house from the battery isn't charging.
-        findViewById<View>(R.id.homeRingBolt).visibility =
-            if (snap.charging && kotlin.math.abs(snap.battW) > 30) View.VISIBLE else View.INVISIBLE
-        // The estimate on its own line ("1 h 56 min left"), with the detail small underneath.
+        // The estimate ("25 h left", "Full by 13:50"), with a short detail beside it.
         val plan = ChargeForecast.plan(prefs, snap)
         val short = Insights.shortEstimate(snap, prefs.batteryKwh, plan, prefs.batteryReserve)
-        val est = short ?: Insights.cardEstimate(snap, prefs.batteryKwh, plan, prefs.batteryReserve) ?: snap.batteryStatus
+        val est = short ?: Insights.cardEstimate(snap, prefs.batteryKwh, plan, prefs.batteryReserve)?.substringBefore(" · ") ?: snap.batteryStatus
         findViewById<TextView>(R.id.homeEstimate).text = est
         findViewById<View>(R.id.homeEstimateRow).visibility = View.VISIBLE
-        val detail = if (short != null) Insights.cardDetail(snap, prefs.batteryKwh, plan, prefs.batteryReserve) else null
+        val detail = if (short != null) Insights.homeDetail(snap, prefs.batteryKwh, plan, prefs.batteryReserve) else null
         findViewById<TextView>(R.id.homeEstimateSub).apply { text = detail; visibility = if (detail != null) View.VISIBLE else View.GONE }
     }
 
@@ -1422,11 +1469,12 @@ class MainActivity : AppCompatActivity() {
         findViewById<LineChartView>(R.id.homeToday).setLines(lines)
         val legend = android.text.SpannableStringBuilder()
         lines.forEach { l ->
-            if (legend.isNotEmpty()) legend.append("   ")
+            if (legend.isNotEmpty()) legend.append(" ")
             val start = legend.length
-            legend.append(if (l.dashed) "┄" else "●")
-            legend.setSpan(android.text.style.ForegroundColorSpan(l.color), start, legend.length, 0)
-            legend.append(" ").append(l.title)
+            legend.append((if (l.dashed) "┄ " else "● ") + l.title)
+            val chipBg = when (l.color) { getColor(R.color.chart_solar) -> getColor(R.color.tint_solar); getColor(R.color.chart_home) -> getColor(R.color.tint_home)
+                else -> MaterialColors.getColor(findViewById(R.id.homeTodayLegend), com.google.android.material.R.attr.colorSurfaceContainerHighest) }
+            legend.setSpan(ChipSpan(chipBg, l.color, 10 * dp, 7 * dp), start, legend.length, 0)
         }
         findViewById<TextView>(R.id.homeTodayLegend).text = legend
     }
@@ -1707,9 +1755,9 @@ class MainActivity : AppCompatActivity() {
                 box.addView(it, lp); row = it
             }
         }
-        if (j.has("solar")) stat(next(), "Solar today", "%.1f kWh".format(j.optDouble("solar")))
-        if (j.has("home")) stat(next(), "Home today", "%.1f kWh".format(j.optDouble("home")))
-        if (j.has("sun")) stat(next(), "From the sun", "${j.optInt("sun")}%", j.optInt("sun"))
+        if (j.has("solar")) stat(next(), "Solar today", "%.1f kWh".format(j.optDouble("solar")), null, R.color.tint_solar, R.color.ink_solar, R.drawable.ic_sun, R.color.chart_solar)
+        if (j.has("home")) stat(next(), "Home today", "%.1f kWh".format(j.optDouble("home")), null, R.color.tint_home, R.color.chart_home, R.drawable.ic_home, R.color.chart_home)
+        if (j.has("sun")) stat(next(), "From the sun", "${j.optInt("sun")}%", j.optInt("sun"), R.color.tint_sun_share, R.color.ink_sun_share, R.drawable.ic_sun, R.color.ink_sun_share)
         // Keep an odd tile the same width as the others.
         row?.let { r -> while (r.childCount in 1 until perRow) r.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply {
             marginStart = (8 * resources.displayMetrics.density).toInt() }) }
@@ -1719,10 +1767,20 @@ class MainActivity : AppCompatActivity() {
     /** Text size set to large in Android settings. */
     private val largeText get() = resources.configuration.fontScale >= 1.3f
 
-    private fun stat(box: LinearLayout, label: String, value: String, bar: Int? = null) {
+    private fun stat(box: LinearLayout, label: String, value: String, bar: Int? = null,
+                     tint: Int? = null, ink: Int? = null, icon: Int? = null, iconColor: Int? = null) {
         val v = LayoutInflater.from(this).inflate(R.layout.item_stat, box, false)
-        v.findViewById<TextView>(R.id.statLabel).apply { text = label; if (largeText) maxLines = 2 }
-        v.findViewById<TextView>(R.id.statValue).text = value
+        v.findViewById<TextView>(R.id.statLabel).apply {
+            text = label; if (largeText) maxLines = 2
+            if (icon != null) {
+                compoundDrawablePadding = (5 * dp).toInt()
+                setCompoundDrawablesRelative(androidx.core.content.ContextCompat.getDrawable(context, icon)?.mutate()?.apply {
+                    setBounds(0, 0, (14 * dp).toInt(), (14 * dp).toInt()); iconColor?.let { setTint(getColor(it)) } }, null, null, null)
+            }
+        }
+        v.findViewById<TextView>(R.id.statValue).apply { text = value
+            if (ink != null) { setTextColor(getColor(ink)); setTypeface(typeface, android.graphics.Typeface.BOLD) } }
+        if (tint != null) (v as com.google.android.material.card.MaterialCardView).apply { setCardBackgroundColor(getColor(tint)); radius = 20 * dp }
         v.contentDescription = "$label: $value"
         // Every tile keeps the bar's space (hidden when it has no bar), so all three are the same height.
         v.findViewById<com.google.android.material.progressindicator.LinearProgressIndicator>(R.id.statBar).apply {

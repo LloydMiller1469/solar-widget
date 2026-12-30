@@ -43,14 +43,20 @@ class FlowView(context: Context, attrs: AttributeSet? = null) : View(context, at
     private val cGrid = context.getColor(R.color.chart_grid)
     private val cHome = context.getColor(R.color.chart_home)
 
-    private val solarBg = attr(com.google.android.material.R.attr.colorTertiaryContainer)
-    private val solarFg = attr(com.google.android.material.R.attr.colorOnTertiaryContainer)
-    private val battBg = attr(com.google.android.material.R.attr.colorPrimaryContainer)
-    private val battFg = attr(com.google.android.material.R.attr.colorOnPrimaryContainer)
-    private val gridBg = attr(com.google.android.material.R.attr.colorSurfaceContainerHighest)
-    private val gridFg = attr(com.google.android.material.R.attr.colorOnSurfaceVariant)
-    private val homeBg = attr(com.google.android.material.R.attr.colorSecondaryContainer)
-    private val homeFg = attr(com.google.android.material.R.attr.colorOnSecondaryContainer)
+    // Each part in its own colour: a soft tint behind, the icon in the chart colour.
+    private val solarBg = context.getColor(R.color.tint_solar)
+    private val solarFg = cSolar
+    private val battBg = context.getColor(R.color.tint_batt)
+    private val battFg = cBatt
+    private val battOutBg = context.getColor(R.color.tint_batt_out)
+    private val battOutFg = context.getColor(R.color.text_battery_out)
+    private val gridBg = context.getColor(R.color.tint_grid)
+    private val gridFg = cGrid
+    private val homeBg = context.getColor(R.color.tint_home)
+    private val homeFg = cHome
+    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 4 * dp }
+    private val dotStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2.5f * dp }
+    private val dotFill = Paint(Paint.ANTI_ALIAS_FLAG)
 
     private val icSun = icon(R.drawable.ic_sun)
     private val icBatt = icon(R.drawable.ic_battery)
@@ -71,7 +77,8 @@ class FlowView(context: Context, attrs: AttributeSet? = null) : View(context, at
         hubPaint.color = onSurface
         hubFill.color = attr(com.google.android.material.R.attr.colorSurfaceContainer)
         valuePaint.color = onSurface
-        captionPaint.color = gridFg
+        captionPaint.color = attr(com.google.android.material.R.attr.colorOnSurfaceVariant)
+        dotFill.color = attr(com.google.android.material.R.attr.colorSurfaceContainer)
         idlePaint.color = attr(com.google.android.material.R.attr.colorOutlineVariant)
     }
 
@@ -134,25 +141,36 @@ class FlowView(context: Context, attrs: AttributeSet? = null) : View(context, at
             val sx = n.first + ux * r; val sy = n.second + uy * r
             val ex = cx - ux * hubR; val ey = cy - uy * hubR
             if (!active) { canvas.drawLine(sx, sy, ex, ey, idlePaint); return }
-            linePaint.color = color; linePaint.alpha = 120
+            linePaint.color = color; linePaint.alpha = 210
             canvas.drawLine(sx, sy, ex, ey, linePaint)
-            dotPaint.color = color
+            dotStroke.color = color
             for (k in 0..1) {
                 val t = (phase + k * 0.5f) % 1f
                 val f = if (out) t else 1f - t
-                val alpha = (minOf(t, 1f - t) * 6f).coerceIn(0f, 1f)
-                dotPaint.alpha = (alpha * 255).toInt()
-                canvas.drawCircle(sx + (ex - sx) * f, sy + (ey - sy) * f, 4 * dp, dotPaint)
+                val alpha = ((minOf(t, 1f - t) * 6f).coerceIn(0f, 1f) * 255).toInt()
+                dotFill.alpha = alpha; dotStroke.alpha = alpha
+                val px = sx + (ex - sx) * f; val py = sy + (ey - sy) * f
+                canvas.drawCircle(px, py, 4.5f * dp, dotFill)
+                canvas.drawCircle(px, py, 4.5f * dp, dotStroke)
             }
         }
         line(solar, cSolar, solarOn, true)
-        line(batt, cBatt, charging || discharging, discharging)
+        line(batt, if (discharging) battOutFg else cBatt, charging || discharging, discharging)
         line(grid, cGrid, importing || exporting, importing)
         line(home, cHome, homeOn, false)
 
         canvas.drawCircle(cx, cy, hubR, hubFill)
         canvas.drawCircle(cx, cy, hubR, hubPaint)
 
+        // A soft ring around the parts that are working.
+        fun glow(n: Pair<Float, Float>, color: Int) {
+            ringPaint.color = color; ringPaint.alpha = 60
+            canvas.drawCircle(n.first, n.second, r + 3 * dp, ringPaint)
+        }
+        if (solarOn) glow(solar, cSolar)
+        if (charging || discharging) glow(batt, if (discharging) battOutFg else cBatt)
+        if (importing || exporting) glow(grid, cGrid)
+        if (homeOn) glow(home, cHome)
         fun node(n: Pair<Float, Float>, bg: Int, fg: Int, d: Drawable, dim: Boolean = false) {
             nodePaint.color = bg
             if (dim) nodePaint.alpha = 90
@@ -169,9 +187,9 @@ class FlowView(context: Context, attrs: AttributeSet? = null) : View(context, at
         node(solar, solarBg, solarFg, icSun, dim = s != null && !solarOn)
         if (s == null || s.soc.isNaN()) node(batt, battBg, battFg, icBatt) else {
             // The battery circle shows its level, with a small bolt while charging.
-            nodePaint.color = battBg
+            nodePaint.color = if (discharging) battOutBg else battBg
             canvas.drawCircle(batt.first, batt.second, r, nodePaint)
-            socPaint.color = battFg
+            socPaint.color = if (discharging) battOutFg else battFg
             val textY = batt.second + socPaint.textSize / 3 - if (charging) 5 * dp else 0f
             canvas.drawText(s.socText, batt.first, textY, socPaint)
             if (charging) {
