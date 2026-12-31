@@ -14,7 +14,7 @@
         android:padding="12dp">
         <TextView
             android:id="@+id/statLabel"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:maxLines="2"
             android:textAppearance="?attr/textAppearanceBodySmall"
@@ -33,7 +33,7 @@
             android:id="@+id/statSub"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:maxLines="1"
+            android:maxLines="2"
             android:textAppearance="?attr/textAppearanceBodySmall"
             android:textColor="?attr/colorOnSurfaceVariant"
             android:visibility="gone" />

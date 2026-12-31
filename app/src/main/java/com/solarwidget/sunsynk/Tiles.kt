@@ -35,15 +35,21 @@ object Tiles {
      * A tinted figure tile ("Solar · 19.3 kWh"), added to a row of tiles. The bar, when given, is a gold
      * share-of-100 bar; every tile keeps its space so a row stays the same height.
      */
-    fun add(box: LinearLayout, label: String, value: String, tint: Tint, icon: Int? = null, sub: String? = null, bar: Int? = null, keepBarSpace: Boolean = true): View {
+    fun add(box: LinearLayout, label: String, value: String, tint: Tint, icon: Int? = null, sub: String? = null, bar: Int? = null, keepBarSpace: Boolean = true, tight: Boolean = false): View {
         val ctx = box.context
         val dp = ctx.resources.displayMetrics.density
         val v = LayoutInflater.from(ctx).inflate(R.layout.item_stat, box, false) as MaterialCardView
         v.setCardBackgroundColor(tint.bg(box)); v.radius = 20 * dp
+        if (tight) (v.getChildAt(0) as LinearLayout).setPadding((9 * dp).toInt(), (10 * dp).toInt(), (7 * dp).toInt(), (10 * dp).toInt())
         v.findViewById<TextView>(R.id.statLabel).apply {
             text = label
+            if (tight) {
+                // Four tiles in a row: one line, shrinking a little rather than breaking a word in half.
+                maxLines = 1
+                androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 9, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+            }
             if (icon != null) {
-                compoundDrawablePadding = (5 * dp).toInt()
+                compoundDrawablePadding = ((if (tight) 3 else 5) * dp).toInt()
                 setCompoundDrawablesRelative(androidx.core.content.ContextCompat.getDrawable(ctx, icon)?.mutate()?.apply {
                     setBounds(0, 0, (14 * dp).toInt(), (14 * dp).toInt()); setTint(tint.icon(box)) }, null, null, null)
             }
@@ -51,7 +57,7 @@ object Tiles {
         v.findViewById<TextView>(R.id.statValue).apply {
             text = value; setTextColor(tint.ink(box)); setTypeface(typeface, android.graphics.Typeface.BOLD)
         }
-        if (sub != null) v.findViewById<TextView>(R.id.statSub).apply { text = sub; visibility = View.VISIBLE }
+        if (sub != null) v.findViewById<TextView>(R.id.statSub).apply { text = sub; visibility = View.VISIBLE; if (tight) textSize = 11f }
         v.findViewById<com.google.android.material.progressindicator.LinearProgressIndicator>(R.id.statBar).apply {
             if (bar != null) { progress = bar.coerceIn(0, 100); visibility = View.VISIBLE } else visibility = if (keepBarSpace) View.INVISIBLE else View.GONE
         }

@@ -194,12 +194,12 @@ class HistoryPage(private val activity: AppCompatActivity, private val root: Vie
         val gridIn = main.firstOrNull { it.role == Role.GRID || it.role == Role.IMPORT }?.let {
             val (xs, ys) = pts.getValue(it); Energy.kwh(xs, FloatArray(ys.size) { i -> maxOf(0f, ys[i]) }) }
         solarKwh?.let { Tiles.add(totals, "Solar", "%.1f".format(it), Tint.SOLAR, R.drawable.ic_sun,
-            change(it, prevKwh(Role.SOLAR)) ?: peak?.let { p -> "kWh · peak %.1f kW".format(p) } ?: "kWh") }
-        homeKwh?.let { Tiles.add(totals, "Home", "%.1f".format(it), Tint.HOME, R.drawable.ic_home, change(it, prevKwh(Role.HOME)) ?: "kWh") }
-        gridIn?.let { Tiles.add(totals, "Grid", "%.1f".format(it), Tint.GRID, R.drawable.ic_grid, "kWh in") }
+            change(it, prevKwh(Role.SOLAR)) ?: peak?.let { p -> "kWh · peak %.1f kW".format(p) } ?: "kWh", tight = true) }
+        homeKwh?.let { Tiles.add(totals, "Home", "%.1f".format(it), Tint.HOME, R.drawable.ic_home, change(it, prevKwh(Role.HOME)) ?: "kWh", tight = true) }
+        gridIn?.let { Tiles.add(totals, "Grid", "%.1f".format(it), Tint.GRID, R.drawable.ic_grid, "kWh in", tight = true) }
         if (homeKwh != null && homeKwh > 0.05f && gridIn != null) {
             val pct = ((1 - gridIn / homeKwh) * 100).toInt().coerceIn(0, 100)
-            Tiles.add(totals, "Sun", "$pct%", Tint.SUN, R.drawable.ic_sun, "of the house", pct)
+            Tiles.add(totals, "Sun", "$pct%", Tint.SUN, R.drawable.ic_sun, "of home use", pct, tight = true)
         }
         compareNote.visibility = if (prevData.isNotEmpty()) View.VISIBLE else View.GONE
         compareNote.text = "┄ Dashed: yesterday's solar"
@@ -223,12 +223,12 @@ class HistoryPage(private val activity: AppCompatActivity, private val root: Vie
         fun total(r: Role) = main.firstOrNull { it.role == r }?.values?.sum()
         fun fmt(v: Float) = if (v >= 100) "%.0f".format(v) else "%.1f".format(v)
         val solar = total(Role.SOLAR); val home = total(Role.HOME); val gridIn = total(Role.IMPORT)
-        solar?.let { Tiles.add(totals, "Solar", fmt(it), Tint.SOLAR, R.drawable.ic_sun, "kWh") }
-        home?.let { Tiles.add(totals, "Home", fmt(it), Tint.HOME, R.drawable.ic_home, "kWh") }
-        gridIn?.let { Tiles.add(totals, "Grid", fmt(it), Tint.GRID, R.drawable.ic_grid, "kWh in") }
+        solar?.let { Tiles.add(totals, "Solar", fmt(it), Tint.SOLAR, R.drawable.ic_sun, "kWh", tight = true) }
+        home?.let { Tiles.add(totals, "Home", fmt(it), Tint.HOME, R.drawable.ic_home, "kWh", tight = true) }
+        gridIn?.let { Tiles.add(totals, "Grid", fmt(it), Tint.GRID, R.drawable.ic_grid, "kWh in", tight = true) }
         if (home != null && home > 0.1f && gridIn != null) {
             val pct = ((1 - gridIn / home) * 100).toInt().coerceIn(0, 100)
-            Tiles.add(totals, "Sun", "$pct%", Tint.SUN, R.drawable.ic_sun, "of the house", pct)
+            Tiles.add(totals, "Sun", "$pct%", Tint.SUN, R.drawable.ic_sun, "of home use", pct, tight = true)
         }
         val solarS = main.firstOrNull { it.role == Role.SOLAR }
         if (solarS != null && solarS.values.isNotEmpty()) {

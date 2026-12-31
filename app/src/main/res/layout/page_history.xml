@@ -19,11 +19,16 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
             <TextView
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
+                android:maxLines="1"
                 android:text="History"
                 android:textAppearance="?attr/textAppearanceHeadlineMedium" />
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1"
+                android:minWidth="8dp" />
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/histPrev"
                 style="@style/Widget.Material3.Button.IconButton"
@@ -35,6 +40,7 @@
                 android:id="@+id/histDate"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:maxLines="1"
                 android:textAppearance="?attr/textAppearanceTitleSmall" />
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/histNext"
