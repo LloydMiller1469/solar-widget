@@ -16,15 +16,18 @@
             android:id="@+id/statLabel"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:maxLines="1"
+            android:maxLines="2"
             android:textAppearance="?attr/textAppearanceBodySmall"
             android:textColor="?attr/colorOnSurfaceVariant" />
         <TextView
             android:id="@+id/statValue"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:maxLines="1"
+            app:autoSizeMaxTextSize="16sp"
+            app:autoSizeMinTextSize="11sp"
+            app:autoSizeTextType="uniform"
             android:textAppearance="?attr/textAppearanceTitleMedium" />
         <TextView
             android:id="@+id/statSub"
