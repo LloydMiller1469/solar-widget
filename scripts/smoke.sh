@@ -186,6 +186,24 @@ adb shell uiautomator dump /sdcard/ui.xml >/dev/null
 adb shell cat /sdcard/ui.xml | grep -o 'content-desc="Chart\.[^"]*"' | sed 's/^/BATTERY_CHART: /'
 adb shell date
 
+# 4c. The sky behind Home at set times and weather
+skyshot() {
+  adb shell am force-stop $PKG
+  adb shell am start -W -n $PKG/.MainActivity --ez smokeTest true --ef skyHour $2 --es skyWeather $3
+  sleep 4
+  crashed "sky $1" && FAIL=1
+  shot $1
+}
+skyshot SkyDawn 5.75 CLEAR
+skyshot SkyMorning 9.5 PARTLY
+skyshot SkyCloudy 13 CLOUDY
+skyshot SkyStorm 16.2 STORM
+skyshot SkySunset 18.8 PARTLY
+skyshot SkyNight 22 CLEAR
+skyshot SkyNightRain 23 RAIN
+adb shell input swipe $X $Y1 $X $((H * 45 / 100)) 500; sleep 1
+shot SkyScrolled
+
 # 5. App shortcut to the forecast panel
 adb shell am force-stop $PKG
 adb shell am start -W -n $PKG/.MainActivity --ez smokeTest true --es open forecast
@@ -261,6 +279,15 @@ adb shell am start -W -n $PKG/.MainActivity --ez smokeTest true
 sleep 5
 crashed "dark mode" && FAIL=1
 shot DarkHome
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/.MainActivity --ez smokeTest true --ef skyHour 10 --es skyWeather PARTLY
+sleep 4; shot DarkSkyDay
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/.MainActivity --ez smokeTest true --ef skyHour 16.2 --es skyWeather STORM
+sleep 4; shot DarkSkyStorm
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/.MainActivity --ez smokeTest true
+sleep 5
 adb shell input swipe $X $Y1 $X $Y2 400; sleep 1
 adb shell input swipe $X $Y1 $X $((H / 2)) 400; sleep 1
 shot DarkHomeLower

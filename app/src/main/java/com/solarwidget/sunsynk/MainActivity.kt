@@ -135,6 +135,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        nav.removeCallbacks(skyTicker)
         Backup.save(this)
     }
 
@@ -170,6 +171,9 @@ class MainActivity : AppCompatActivity() {
         renderHome()
         renderTodayStats()
         syncGHome()
+        scheduleSky()
+        if (prefs.homeSky && Sky.weatherStale(prefs) && !Repository.example)
+            lifecycleScope.launch { Sky.refreshWeather(this@MainActivity); renderHome() }
         val age = System.currentTimeMillis() - (prefs.snapshot?.fetchedAt ?: 0L)
         if (age > 2 * 60_000L) refreshHome() else { loadTodayStats(); loadForecast() }
     }
@@ -1143,6 +1147,7 @@ class MainActivity : AppCompatActivity() {
         pages.forEach { (k, v) -> v.visibility = if (k == id) View.VISIBLE else View.GONE }
         styleBar(id)
         if (tabletopOn) setTabletop(true) else findViewById<View>(R.id.tabletop)?.visibility = View.GONE
+        updateStatusIcons()
         when (id) {
             R.id.navHistory -> history.onShow()
             R.id.navSettings -> renderSettings()
@@ -1373,13 +1378,108 @@ class MainActivity : AppCompatActivity() {
         signIn.visibility = View.VISIBLE
     }
 
+    // ---------------- The sky behind Home ----------------
+
+    /** True while the name and sentence sit on a dark sky in the light theme (they turn white). */
+    private var skyHeaderDark = false
+    private var skyScroll = 0
+    private var lightIconsNow: Boolean? = null
+    private val skyTicker = Runnable { renderSky(); scheduleSky() }
+
+    /** The sun moves slowly: redraw every five minutes while the app is open. */
+    private fun scheduleSky() {
+        nav.removeCallbacks(skyTicker)
+        if (prefs.homeSky) nav.postDelayed(skyTicker, 5 * 60_000L)
+    }
+
+    private fun setUpSky() {
+        val sky = findViewById<SkyView>(R.id.homeSky)
+        findViewById<androidx.core.widget.NestedScrollView>(R.id.homeScroll).setOnScrollChangeListener(
+            androidx.core.widget.NestedScrollView.OnScrollChangeListener { _, _, y, _, _ ->
+                skyScroll = y
+                // The sky drifts up at a third of the speed, so the cards slide over it.
+                sky.translationY = -sky.topInset - y * 0.35f
+                updateStatusIcons()
+            })
+    }
+
+    /** Test screenshots only: a set time of day and weather. */
+    private fun skyNow(): java.time.ZonedDateTime {
+        val h = if (intent.getBooleanExtra("smokeTest", false)) intent.getFloatExtra("skyHour", -1f) else -1f
+        return if (h < 0f) java.time.ZonedDateTime.now()
+            else LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).plusMinutes((h * 60).toLong())
+    }
+    private fun skyWeatherOverride(): SkyWeather? =
+        if (!intent.getBooleanExtra("smokeTest", false)) null
+        else intent.getStringExtra("skyWeather")?.let { runCatching { SkyWeather.valueOf(it) }.getOrNull() } ?: if (Repository.example) SkyWeather.CLEAR else null
+
+    private fun renderSky() {
+        val sky = findViewById<SkyView>(R.id.homeSky) ?: return
+        val column = findViewById<LinearLayout>(R.id.homeColumn)
+        if (!prefs.homeSky) {
+            sky.visibility = View.GONE
+            column.setPadding(column.paddingLeft, (16 * dp).toInt(), column.paddingRight, column.paddingBottom)
+            headerInk(false)
+            updateStatusIcons()
+            return
+        }
+        sky.darkTheme = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        sky.surface = MaterialColors.getColor(sky, com.google.android.material.R.attr.colorSurface)
+        sky.topInset = findViewById<View>(R.id.rootView).paddingTop
+        sky.state = Sky.state(prefs, skyNow(), skyWeatherOverride())
+        sky.visibility = View.VISIBLE
+        sky.translationY = -sky.topInset - skyScroll * 0.35f
+        // Room for the sun's path above the name.
+        column.setPadding(column.paddingLeft, (176 * dp).toInt(), column.paddingRight, column.paddingBottom)
+        headerInk(sky.headerOnDark)
+        // Fade into the page just below the sentence, wherever it ends up.
+        val sentence = findViewById<View>(R.id.homeSentence)
+        sentence.post {
+            sky.topInset = findViewById<View>(R.id.rootView).paddingTop
+            sky.translationY = -sky.topInset - skyScroll * 0.35f
+            sky.fadeFrom = sentence.bottom + 24 * dp
+            val h = (sky.topInset + sky.fadeFrom + 110 * dp).toInt()
+            if (sky.layoutParams.height != h) { sky.layoutParams.height = h; sky.requestLayout() }
+            updateStatusIcons()
+        }
+        updateStatusIcons()
+    }
+
+    /** The name, arrow and sentence in white over a dark sky, or the theme's colours. */
+    private fun headerInk(onDark: Boolean) {
+        val title = findViewById<TextView>(R.id.homeTitle)
+        val changed = onDark != skyHeaderDark
+        skyHeaderDark = onDark
+        val ink = if (onDark) android.graphics.Color.WHITE else MaterialColors.getColor(title, com.google.android.material.R.attr.colorOnSurface)
+        title.setTextColor(ink)
+        findViewById<TextView>(R.id.homeSentence).setTextColor(ink)
+        findViewById<ImageView>(R.id.homeChevron).imageTintList = android.content.res.ColorStateList.valueOf(
+            if (onDark) android.graphics.Color.WHITE else MaterialColors.getColor(title, com.google.android.material.R.attr.colorOnSurfaceVariant))
+        if (changed) findViewById<View>(R.id.homeSentence).invalidate()
+    }
+
+    /** Light status-bar icons over a dark sky, dark ones over a light one; the theme's choice elsewhere. */
+    private fun updateStatusIcons() {
+        val sky = findViewById<SkyView>(R.id.homeSky) ?: return
+        val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val skyBehind = currentTab == R.id.navHome && sky.visibility == View.VISIBLE && !tabletopOn &&
+            signIn.visibility != View.VISIBLE && skyScroll * 0.35f < 120 * dp
+        val light = if (skyBehind) sky.topIsDark else night
+        if (light == lightIconsNow) return
+        lightIconsNow = light
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = !light
+    }
+
     // ---------------- Home ----------------
 
     private lateinit var swipe: SwipeRefreshLayout
     private lateinit var flow: FlowView
 
     private fun setUpHome() {
-        swipe = findViewById(R.id.pageHome)
+        swipe = findViewById(R.id.homeSwipe)
+        setUpSky()
         flow = findViewById(R.id.homeFlow)
         swipe.setOnRefreshListener { refreshHome() }
         findViewById<MaterialButton>(R.id.homeRefresh).setOnClickListener { swipe.isRefreshing = true; refreshHome() }
@@ -1441,6 +1541,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderHome() {
+        renderSky()
         renderChecklist()
         renderHomeDevices()
         if (tabletopOn) renderTabletop()
@@ -1461,8 +1562,12 @@ class MainActivity : AppCompatActivity() {
         }
         renderCompactFlow(snap)
         // "the battery" in the same colour as the card: amber while it runs the house, green while it charges.
-        val battInk = if (snap.discharging && kotlin.math.abs(snap.battW) > 50) getColor(R.color.text_battery_out) else getColor(R.color.chart_battery)
-        sentence.text = Insights.sentence(snap, prefs.gridUp, getColor(R.color.text_solar), battInk, getColor(R.color.chart_grid))
+        val out = snap.discharging && kotlin.math.abs(snap.battW) > 50
+        sentence.text = if (skyHeaderDark)
+            // Over a night or storm sky: lighter versions of the same colours.
+            Insights.sentence(snap, prefs.gridUp, 0xFFFFE08A.toInt(), if (out) 0xFFFFD38A.toInt() else 0xFF9BE3AE.toInt(), 0xFFD9C7FF.toInt())
+        else Insights.sentence(snap, prefs.gridUp, getColor(R.color.text_solar),
+            if (out) getColor(R.color.text_battery_out) else getColor(R.color.chart_battery), getColor(R.color.chart_grid))
         paintBatteryCard(snap)
         springRing(snap)
         // The estimate ("25 h left", "Full by 13:50"), with a short detail beside it.
@@ -2354,6 +2459,16 @@ class MainActivity : AppCompatActivity() {
                 SolarApp.applyTheme(theme)    // redraws the app in the new look, staying on this section
             }
         }
+        findViewById<MaterialButtonToggleGroup>(R.id.setHomeSky).addOnButtonCheckedListener { _, id, checked ->
+            if (!checked) return@addOnButtonCheckedListener
+            val on = id == R.id.skyOn
+            if (on == prefs.homeSky) return@addOnButtonCheckedListener
+            prefs.homeSky = on
+            renderHome()
+            scheduleSky()
+            if (on && Sky.weatherStale(prefs) && !Repository.example)
+                lifecycleScope.launch { Sky.refreshWeather(this@MainActivity); renderHome() }
+        }
         val interval = findViewById<MaterialButtonToggleGroup>(R.id.setInterval)
         interval.addOnButtonCheckedListener { _, id, checked ->
             if (!checked) return@addOnButtonCheckedListener
@@ -2426,6 +2541,10 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.setServer).text = prefs.server.label
         findViewById<MaterialButtonToggleGroup>(R.id.setAppTheme).check(
             when (prefs.appTheme) { "light" -> R.id.themeLight; "dark" -> R.id.themeDark; else -> R.id.themePhone })
+        findViewById<MaterialButtonToggleGroup>(R.id.setHomeSky).check(if (prefs.homeSky) R.id.skyOn else R.id.skyOff)
+        findViewById<TextView>(R.id.setHomeSkyNote).text = if (prefs.fcLat.isNaN())
+            "The sun's path across the top of Home. Add your location under Solar forecast for your real sunrise, sunset and weather."
+            else "The sun's path across the top of Home, with the sky, cloud and rain for ${prefs.fcPlace.ifBlank { "your location" }}. Weather from Open-Meteo."
         findViewById<MaterialButtonToggleGroup>(R.id.setInterval).check(
             when (prefs.intervalMinutes) { 30 -> R.id.i30; 60 -> R.id.i60; else -> R.id.i15 }
         )

@@ -107,6 +107,9 @@ included in either.
   of your power came from the sun) and a chart of today's solar and home use so far. Tap **Customise Home**
   at the bottom to drag the cards into the order you like, hide the ones you don't need, or swap the Live
   diagram for a compact one-row version.
+- **The sky behind Home:** the sun's path from sunrise to sunset across the top, with the part of the day already
+  gone filled in gold, the sun (or the moon at night) where it is now, and the sky, cloud, rain or storms for your
+  location. The cards slide over it as you scroll. Choose Sky or Plain under Settings › Appearance.
 - **Battery time estimate:** "Full by 15:35" while charging, or "8 h left · down to 25%" while discharging
   (with more detail in the battery panel). With the solar forecast on, the charging estimate follows the forecast and your usual
   home use for the rest of the day, and tells you if the battery won't be full today
@@ -212,6 +215,7 @@ the same build.
 - The app talks only to the monitoring service you sign in to (Sunsynk, Deye, Victron or Growatt) for your data, and to GitHub (to check for updates).
   If you turn on the solar forecast, it also sends your rough location (rounded to about 1 km) and panel
   details to Forecast.Solar or Solcast. Nothing from your monitoring account is shared with them.
+  With the sky on Home, that same rounded location goes to Open-Meteo for the cloud and rain (no account or key).
   There are no ads, analytics or other servers.
 - Location permission is only asked for if you tap "Use my location" when setting up the forecast.
 - Settings backup (Google backup, or a file you save) contains only settings: never your password, token,

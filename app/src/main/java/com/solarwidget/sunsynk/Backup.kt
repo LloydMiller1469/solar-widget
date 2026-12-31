@@ -15,7 +15,7 @@ object Backup {
 
     /** The settings that travel to a new phone. Anything not listed here stays on this phone. */
     val KEYS = setOf(
-        "server", "username", "deyeRegion", "plantId", "plantName", "interval", "widgetTheme", "appTheme",
+        "server", "username", "deyeRegion", "plantId", "plantName", "interval", "widgetTheme", "appTheme", "homeSky",
         "alertLow", "alertLowLevel", "alertGridOff", "alertGridBack", "alertOffline", "alertSummary", "outageCountdown",
         "battManual", "battReserve",
         "fcEnabled", "fcSource", "fcLat", "fcLon", "fcPlace", "fcKwp", "fcFacing", "fcTilt", "solcastSite", "fcHintDismissed",

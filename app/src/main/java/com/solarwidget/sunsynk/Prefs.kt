@@ -122,6 +122,14 @@ class Prefs(context: Context) {
         get() = runCatching { FcSource.valueOf(sp.getString("fcSource", null) ?: "") }.getOrDefault(FcSource.FORECAST_SOLAR)
         set(v) = sp.edit { putString("fcSource", v.name) }
     /** Rounded to about 1 km before saving; NaN when not set. */
+    /** Home's background: the live sky (default) or a plain page. */
+    var homeSky: Boolean
+        get() = sp.getBoolean("homeSky", true)
+        set(v) = sp.edit { putBoolean("homeSky", v) }
+    /** The last weather fetched for the sky (cloud and weather codes by hour). */
+    var skyWeather: String?
+        get() = sp.getString("skyWeather", null)
+        set(v) = sp.edit { if (v == null) remove("skyWeather") else putString("skyWeather", v) }
     var fcLat: Double
         get() = sp.getString("fcLat", null)?.toDoubleOrNull() ?: Double.NaN
         set(v) = sp.edit { if (v.isNaN()) remove("fcLat") else putString("fcLat", "%.2f".format(java.util.Locale.US, v)) }

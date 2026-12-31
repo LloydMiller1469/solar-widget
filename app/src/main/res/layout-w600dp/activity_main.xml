@@ -7,6 +7,8 @@
     android:layout_height="match_parent"
     android:background="?attr/colorSurface"
     android:fitsSystemWindows="true"
+    android:clipChildren="false"
+    android:clipToPadding="false"
     android:orientation="horizontal">
 
     <LinearLayout
@@ -175,7 +177,8 @@
     <FrameLayout
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_weight="1">
+        android:layout_weight="1"
+        android:clipChildren="false">
 
         <include android:id="@+id/pageHome" layout="@layout/page_home" />
         <include android:id="@+id/pageHistory" layout="@layout/page_history" android:visibility="gone" />
