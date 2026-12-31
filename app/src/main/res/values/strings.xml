@@ -23,5 +23,5 @@
     <string name="widget_adaptive">Solar – resizable</string>
     <string name="desc_adaptive">Changes as you resize it: strip, big battery, ring, energy flow</string>
     <string name="widget_geyser">Solar – geyser</string>
-    <string name="desc_geyser">Your geyser's state by colour, with a button to switch it (needs Google Home)</string>
+    <string name="desc_geyser">The geyser state by colour, with a button to switch it (needs Google Home)</string>
 </resources>
