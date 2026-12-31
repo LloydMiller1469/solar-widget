@@ -820,8 +820,8 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     readout.text = text
                     readout.background = android.graphics.drawable.GradientDrawable().apply {
-                        setColor(MaterialColors.getColor(readout, com.google.android.material.R.attr.colorInverseSurface)); cornerRadius = 12 * dp }
-                    readout.setTextColor(MaterialColors.getColor(readout, com.google.android.material.R.attr.colorInverseOnSurface))
+                        setColor(MaterialColors.getColor(readout, com.google.android.material.R.attr.colorSurfaceInverse)); cornerRadius = 12 * dp }
+                    readout.setTextColor(MaterialColors.getColor(readout, com.google.android.material.R.attr.colorOnSurfaceInverse))
                 }
             }
         }
