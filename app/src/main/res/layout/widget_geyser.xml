@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The geyser widget: its icon in the colour of what it's doing, and a button to switch it.
-     Home-screen widgets only allow certain views, so no plain <View> or <Space> spacers here. -->
+     Home-screen widgets only allow certain views, so no plain spacer views here. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root"
     android:layout_width="match_parent"
