@@ -39,6 +39,10 @@ class SkyView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
     var fadeFrom = 300 * d
         set(v) { field = v; rebuild() }
 
+    /** 0 at the top of the page, 1 once you've scrolled a little: the times fade so they don't sit under the name. */
+    var scrollFade = 0f
+        set(v) { if (v != field) { field = v; invalidate() } }
+
     /** The horizon, and how high the sun's path climbs above it (below the status bar). */
     private val horizon get() = topInset + 138 * d
     private val peak get() = topInset + 32 * d
@@ -208,7 +212,9 @@ class SkyView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
 
         // Times at each end of the path
         val ink = if (onDark) Color.WHITE else 0xFF3F3415.toInt()
-        big.color = ink; small.color = ColorUtils.setAlphaComponent(ink, if (onDark) 195 else 200)
+        val keep = 1f - scrollFade
+        big.color = ColorUtils.setAlphaComponent(ink, (255 * keep).toInt())
+        small.color = ColorUtils.setAlphaComponent(ink, ((if (onDark) 195 else 200) * keep).toInt())
         big.textAlign = Paint.Align.LEFT; small.textAlign = Paint.Align.LEFT
         c.drawText(s.left, 18 * d, horizon + 17 * d, big); c.drawText(s.leftWord, 18 * d, horizon + 31 * d, small)
         big.textAlign = Paint.Align.RIGHT; small.textAlign = Paint.Align.RIGHT
@@ -235,7 +241,8 @@ class SkyView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
     }
 
     private fun rain(c: Canvas, w: Float, phase: Long) {
-        val top = topInset + 50 * d; val band = horizon + 60 * d - top
+        // Rain stays above the horizon, clear of the name and sentence.
+        val top = topInset + 40 * d; val band = horizon - 4 * d - top
         stroke.color = 0xFFC8D3E6.toInt(); stroke.alpha = 140; stroke.strokeWidth = 1.3f * d
         drops.forEach { (fx, fy) ->
             val y = top + ((fy * band + phase * 0.11f * d) % band)

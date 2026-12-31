@@ -1399,6 +1399,7 @@ class MainActivity : AppCompatActivity() {
                 skyScroll = y
                 // The sky drifts up at a third of the speed, so the cards slide over it.
                 sky.translationY = -sky.topInset - y * 0.35f
+                sky.scrollFade = (y / (60 * dp)).coerceIn(0f, 1f)
                 updateStatusIcons()
             })
     }
@@ -1407,7 +1408,8 @@ class MainActivity : AppCompatActivity() {
     private fun skyNow(): java.time.ZonedDateTime {
         val h = if (intent.getBooleanExtra("smokeTest", false)) intent.getFloatExtra("skyHour", -1f) else -1f
         return if (h < 0f) java.time.ZonedDateTime.now()
-            else LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).plusMinutes((h * 60).toLong())
+            // In South African time, so the test scenes match the example home in Pretoria.
+            else LocalDate.now().atStartOfDay(java.time.ZoneId.of("Africa/Johannesburg")).plusMinutes((h * 60).toLong())
     }
     private fun skyWeatherOverride(): SkyWeather? =
         if (!intent.getBooleanExtra("smokeTest", false)) null
