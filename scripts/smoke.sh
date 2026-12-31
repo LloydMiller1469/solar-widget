@@ -6,6 +6,11 @@ adb install -r "$APK"
 adb logcat -c
 FAIL=0
 
+# Home-screen widgets only allow certain views: a plain <View> or <Space> makes the whole widget fail to load.
+for f in app/src/main/res/layout/widget_*.xml; do
+  if grep -qE '<(View|Space)[[:space:]>/]' "$f"; then echo "::error::$f uses a view home-screen widgets don't allow"; FAIL=1; fi
+done
+
 crashed() {
   if adb logcat -d | grep -q "FATAL EXCEPTION"; then
     echo "::error::The app crashed ($1)"
@@ -176,6 +181,10 @@ adb shell am start -W -n $PKG/.MainActivity --ez smokeTest true --es open batter
 sleep 5
 crashed "battery panel" && FAIL=1
 shot BatteryPanel
+# What the battery chart holds (its screen-reader text lists every line, dashed estimates included).
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null
+adb shell cat /sdcard/ui.xml | grep -o 'content-desc="Chart\.[^"]*"' | sed 's/^/BATTERY_CHART: /'
+adb shell date
 
 # 5. App shortcut to the forecast panel
 adb shell am force-stop $PKG
