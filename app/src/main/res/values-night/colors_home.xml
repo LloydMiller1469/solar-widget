@@ -23,4 +23,22 @@
     <color name="ink_solar">#FFF2C566</color>
     <color name="ink_sun_share">#FF9FDCAE</color>
     <color name="sun_glow">#55FFD25A</color>
+    <color name="tint_violet">#FF2E2644</color>
+    <color name="ink_violet">#FFCDB9F5</color>
+    <color name="tint_teal">#FF143A37</color>
+    <color name="ink_teal">#FF9EE0DA</color>
+    <color name="tint_red">#FF4A1A16</color>
+    <color name="ink_red">#FFFFB4AB</color>
+    <color name="tint_geyser">#FF5A2A10</color>
+    <color name="ink_geyser">#FFFFB68F</color>
+    <color name="ink_home">#FFA9C4F2</color>
+    <color name="ink_grid">#FFCDB9F5</color>
+    <color name="ink_batt">#FF9FDCAE</color>
+    <color name="ink_batt_out">#FFF2C566</color>
+    <color name="tip_bg1">#FF1E2E44</color>
+    <color name="tip_bg2">#FF22344A</color>
+    <color name="tip_ink">#FFCFE2FF</color>
+    <color name="tip_icon">#FF9DC2F5</color>
+    <color name="status_card_ink">#FFE4EBD9</color>
+    <color name="forecast_hero_ink">#FFFFE6B0</color>
 </resources>

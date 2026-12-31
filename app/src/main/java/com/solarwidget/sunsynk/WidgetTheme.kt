@@ -89,6 +89,26 @@ object Themes {
         )
     }
 
+    enum class Status { CHARGING, ON_BATTERY, GRID_OFF }
+
+    /** The same colours on a background tinted by what the battery is doing (light and dark versions). */
+    fun withStatus(p: Palettes, status: Status?): Palettes {
+        if (status == null) return p
+        val (day, night) = when (status) {
+            Status.CHARGING -> 0xFFD3F1D6.toInt() to 0xFF0F3A1A.toInt()
+            Status.ON_BATTERY -> 0xFFFFE3B3.toInt() to 0xFF4A3300.toInt()
+            Status.GRID_OFF -> 0xFFFFD8D3.toInt() to 0xFF4F1612.toInt()
+        }
+        fun tint(pal: Pal, bg: Int): Pal {
+            // Which of the two the palette is: light surfaces get the light tint.
+            val light = androidx.core.graphics.ColorUtils.calculateLuminance(pal.surface) > 0.4
+            return pal.copy(surface = if (light) day else night, track = if (light) 0x99FFFFFF.toInt() else 0x40FFFFFF)
+        }
+        val d = tint(p.day, day); val n = tint(p.night, night)
+        val cur = if (p.current === p.night) n else d
+        return Palettes(d, n, cur)
+    }
+
     /** Battery colour for a level: normal, amber below 30%, red below the low-battery level. */
     fun level(p: Pal, soc: Double, lowLevel: Int): Int = when {
         soc.isNaN() -> p.primary

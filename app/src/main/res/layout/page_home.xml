@@ -162,105 +162,12 @@
             </com.google.android.material.card.MaterialCardView>
 
             <!-- The battery: a bar that fills and drains, coloured by what it's doing -->
-            <com.google.android.material.card.MaterialCardView
+            <include
                 android:id="@+id/homeBatteryCard"
+                layout="@layout/card_battery"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                app:cardBackgroundColor="@color/bc_green_bg"
-                app:cardCornerRadius="30dp"
-                app:strokeWidth="0dp">
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:paddingStart="16dp"
-                    android:paddingTop="16dp"
-                    android:paddingEnd="16dp"
-                    android:paddingBottom="18dp">
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-                        <FrameLayout
-                            android:id="@+id/homeBattIconBg"
-                            android:layout_width="32dp"
-                            android:layout_height="32dp"
-                            android:background="@drawable/circle"
-                            android:backgroundTint="#99FFFFFF">
-                            <ImageView
-                                android:id="@+id/homeBattIcon"
-                                android:layout_width="17dp"
-                                android:layout_height="17dp"
-                                android:layout_gravity="center"
-                                android:importantForAccessibility="no"
-                                android:src="@drawable/ic_battery" />
-                        </FrameLayout>
-                        <TextView
-                            android:id="@+id/homeBattState"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:layout_weight="1"
-                            android:maxLines="2"
-                            android:text="Battery"
-                            android:textSize="15sp"
-                            android:textStyle="bold" />
-                        <ImageView
-                            android:id="@+id/homeBattFlowIcon"
-                            android:layout_width="16dp"
-                            android:layout_height="16dp"
-                            android:importantForAccessibility="no"
-                            android:src="@drawable/ic_arrow_down"
-                            android:visibility="gone" />
-                        <TextView
-                            android:id="@+id/homeBattFlow"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="2dp"
-                            android:textSize="14sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-                    <com.solarwidget.sunsynk.BatteryBarView
-                        android:id="@+id/homeBattBar"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp" />
-                    <LinearLayout
-                        android:id="@+id/homeEstimateRow"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-                        <ImageView
-                            android:id="@+id/homeEstimateIcon"
-                            android:layout_width="18dp"
-                            android:layout_height="18dp"
-                            android:importantForAccessibility="no"
-                            android:src="@drawable/ic_clock" />
-                        <TextView
-                            android:id="@+id/homeEstimate"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:textSize="21sp"
-                            android:textStyle="bold" />
-                        <!-- "until about 23:40", "lasts through the night", "with the solar forecast" -->
-                        <TextView
-                            android:id="@+id/homeEstimateSub"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:layout_weight="1"
-                            android:alpha="0.8"
-                            android:maxLines="2"
-                            android:textSize="13sp"
-                            android:visibility="gone" />
-                    </LinearLayout>
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
+                android:layout_marginTop="14dp" />
 
             <!-- Your home: Google Home devices switched by rules (only when connected) -->
             <com.google.android.material.card.MaterialCardView

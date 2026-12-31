@@ -87,6 +87,27 @@ class DeviceWeekView(context: Context, attrs: AttributeSet? = null) : ChartView(
 
     override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), (150 * dp).toInt())
 
+    /** Called with the tapped day's figures (or null), for a readout line above the chart instead of a bubble. */
+    var onReadout: ((String?) -> Unit)? = null
+
+    override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+        val before = selected
+        val r = super.onTouchEvent(event)
+        if (selected != before) onReadout?.invoke(readout(selected))
+        return r
+    }
+
+    private fun readout(i: Int): String? {
+        val d = days.getOrNull(i) ?: return null
+        return d.title + " · " + when {
+            !d.tracked -> "not tracked yet"
+            d.minutes < 0.5 -> "didn't run"
+            else -> listOfNotNull("${verb.lowercase()} ${DeviceTracks.dur(d.minutes)}",
+                if (d.wh > 0) DeviceTracks.kwh(d.wh) else null,
+                if (d.wh > 0) "${(d.solarWh / d.wh * 100).roundToInt()}% solar" else null).joinToString(" · ")
+        }
+    }
+
     override fun fmtTick(v: Float): String =
         if (v == 0f) "0" else if (abs(v - v.toInt()) < 1e-3f) "${v.toInt()} h" else "%.1f h".format(v)
 
@@ -138,7 +159,7 @@ class DeviceWeekView(context: Context, attrs: AttributeSet? = null) : ChartView(
             }
             val cx = pl + group * (selected + 0.5f)
             c.drawLine(cx, pt, cx, base, markerPaint)
-            drawTip(c, cx, lines)
+            if (onReadout == null) drawTip(c, cx, lines)
         }
     }
 }

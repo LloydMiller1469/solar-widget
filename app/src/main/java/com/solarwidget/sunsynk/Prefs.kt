@@ -178,6 +178,10 @@ class Prefs(context: Context) {
         set(v) = sp.edit { putBoolean("checklistHidden", v) }
 
     /** History: draw yesterday's solar for comparison. */
+    /** Widgets tint their background by what the battery is doing: green charging, amber on battery, red grid off. */
+    var widgetTintStatus: Boolean
+        get() = sp.getBoolean("widgetTintStatus", false)
+        set(v) = sp.edit { putBoolean("widgetTintStatus", v) }
     var compareYesterday: Boolean
         get() = sp.getBoolean("compareYesterday", false)
         set(v) = sp.edit { putBoolean("compareYesterday", v) }

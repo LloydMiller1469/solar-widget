@@ -38,6 +38,8 @@ class HistoryPage(private val activity: AppCompatActivity, private val root: Vie
     private val compare: com.google.android.material.materialswitch.MaterialSwitch = root.findViewById(R.id.histCompare)
     private val compareNote: TextView = root.findViewById(R.id.histCompareNote)
     private val swipeHint: TextView = root.findViewById(R.id.histSwipeHint)
+    private val chartIcon: android.widget.ImageView = root.findViewById(R.id.histChartIcon)
+    private val extra: LinearLayout = root.findViewById(R.id.histExtra)
     /** The day before, for the "vs yesterday" comparison. */
     private var prevData: List<HistSeries> = emptyList()
 
@@ -143,6 +145,8 @@ class HistoryPage(private val activity: AppCompatActivity, private val root: Vie
     private fun render() {
         val isDay = date.period == Period.DAY
         chartTitle.text = if (isDay) "Power (kW)" else "Energy (kWh)"
+        chartIcon.setImageResource(if (isDay) R.drawable.ic_bolt else R.drawable.ic_sun)
+        extra.removeAllViews(); extra.visibility = View.GONE
         line.visibility = if (isDay) View.VISIBLE else View.GONE
         bar.visibility = if (isDay) View.GONE else View.VISIBLE
         val main = data.filter { it.role != Role.SOC }
@@ -164,7 +168,7 @@ class HistoryPage(private val activity: AppCompatActivity, private val root: Vie
         } else {
             socCard.visibility = View.VISIBLE
             val (xs, ys) = Energy.dayPoints(socSeries)
-            val primary = MaterialColors.getColor(soc, androidx.appcompat.R.attr.colorPrimary)
+            val primary = activity.getColor(R.color.chart_battery)
             soc.emptyText = "No battery readings"
             // Today: a dashed estimate for the rest of the day and a line at the cut-off level.
             val (lines, est) = if (today) ChargeForecast.batteryLines(prefs, xs, ys, primary,
@@ -183,16 +187,19 @@ class HistoryPage(private val activity: AppCompatActivity, private val root: Vie
             val pct = ((now / before - 1) * 100).toInt()
             return when { pct > 0 -> "▲ $pct% on yesterday"; pct < 0 -> "▼ ${-pct}% on yesterday"; else -> "Same as yesterday" }
         }
-        main.firstOrNull { it.role == Role.SOLAR }?.let {
-            val (xs, ys) = pts.getValue(it)
-            val k = Energy.kwh(xs, ys)
-            stat("Solar", "%.1f kWh".format(k), change(k, prevKwh(Role.SOLAR)))
-            stat("Peak solar", "%.1f kW".format(ys.maxOrNull() ?: 0f))
-        }
-        main.firstOrNull { it.role == Role.HOME }?.let {
-            val (xs, ys) = pts.getValue(it)
-            val k = Energy.kwh(xs, ys)
-            stat("Home", "%.1f kWh".format(k), change(k, prevKwh(Role.HOME)))
+        // Tinted tiles: solar, home, grid in and how much of the house ran on the sun.
+        val solarKwh = main.firstOrNull { it.role == Role.SOLAR }?.let { val (xs, ys) = pts.getValue(it); Energy.kwh(xs, ys) }
+        val peak = main.firstOrNull { it.role == Role.SOLAR }?.let { pts.getValue(it).second.maxOrNull() }
+        val homeKwh = main.firstOrNull { it.role == Role.HOME }?.let { val (xs, ys) = pts.getValue(it); Energy.kwh(xs, ys) }
+        val gridIn = main.firstOrNull { it.role == Role.GRID || it.role == Role.IMPORT }?.let {
+            val (xs, ys) = pts.getValue(it); Energy.kwh(xs, FloatArray(ys.size) { i -> maxOf(0f, ys[i]) }) }
+        solarKwh?.let { Tiles.add(totals, "Solar", "%.1f".format(it), Tint.SOLAR, R.drawable.ic_sun,
+            change(it, prevKwh(Role.SOLAR)) ?: peak?.let { p -> "kWh · peak %.1f kW".format(p) } ?: "kWh") }
+        homeKwh?.let { Tiles.add(totals, "Home", "%.1f".format(it), Tint.HOME, R.drawable.ic_home, change(it, prevKwh(Role.HOME)) ?: "kWh") }
+        gridIn?.let { Tiles.add(totals, "Grid", "%.1f".format(it), Tint.GRID, R.drawable.ic_grid, "kWh in") }
+        if (homeKwh != null && homeKwh > 0.05f && gridIn != null) {
+            val pct = ((1 - gridIn / homeKwh) * 100).toInt().coerceIn(0, 100)
+            Tiles.add(totals, "Sun", "$pct%", Tint.SUN, R.drawable.ic_sun, "of the house", pct)
         }
         compareNote.visibility = if (prevData.isNotEmpty()) View.VISIBLE else View.GONE
         compareNote.text = "┄ Dashed: yesterday's solar"
@@ -200,6 +207,7 @@ class HistoryPage(private val activity: AppCompatActivity, private val root: Vie
 
     private fun renderBars(main: List<HistSeries>) {
         socCard.visibility = View.GONE
+        extra.removeAllViews()
         bar.emptyText = "No data for this period"
         // Every key any series has, in the order Sunsynk sent them.
         val keys = LinkedHashSet<String>()
@@ -211,9 +219,35 @@ class HistoryPage(private val activity: AppCompatActivity, private val root: Vie
             BarChartView.Bars(Energy.title(s), activity.getColor(s.role.colorRes),
                 FloatArray(keyList.size) { byKey[keyList[it]] ?: 0f })
         })
-        val wanted = listOf(Role.SOLAR, Role.HOME, Role.IMPORT, Role.EXPORT, Role.CHARGE)
-        wanted.mapNotNull { r -> main.firstOrNull { it.role == r } }.take(3).forEach {
-            stat(Energy.title(it), "%.0f kWh".format(it.values.sum()))
+        // Tinted tiles for the period, then its best day (or month, or year) and the days with no grid power.
+        fun total(r: Role) = main.firstOrNull { it.role == r }?.values?.sum()
+        fun fmt(v: Float) = if (v >= 100) "%.0f".format(v) else "%.1f".format(v)
+        val solar = total(Role.SOLAR); val home = total(Role.HOME); val gridIn = total(Role.IMPORT)
+        solar?.let { Tiles.add(totals, "Solar", fmt(it), Tint.SOLAR, R.drawable.ic_sun, "kWh") }
+        home?.let { Tiles.add(totals, "Home", fmt(it), Tint.HOME, R.drawable.ic_home, "kWh") }
+        gridIn?.let { Tiles.add(totals, "Grid", fmt(it), Tint.GRID, R.drawable.ic_grid, "kWh in") }
+        if (home != null && home > 0.1f && gridIn != null) {
+            val pct = ((1 - gridIn / home) * 100).toInt().coerceIn(0, 100)
+            Tiles.add(totals, "Sun", "$pct%", Tint.SUN, R.drawable.ic_sun, "of the house", pct)
+        }
+        val solarS = main.firstOrNull { it.role == Role.SOLAR }
+        if (solarS != null && solarS.values.isNotEmpty()) {
+            val byKey = solarS.keys.zip(solarS.values.toList())
+            val best = byKey.maxByOrNull { it.second }
+            if (best != null && best.second > 0f) {
+                val what = when (date.period) { Period.MONTH -> "Best day"; Period.YEAR -> "Best month"; else -> "Best year" }
+                Tiles.add(extra, what, "%.1f kWh".format(best.second), Tint.SOLAR, R.drawable.ic_sun, Keys.longLabel(date.period, best.first), keepBarSpace = false)
+            }
+            val imp = main.firstOrNull { it.role == Role.IMPORT }
+            if (date.period == Period.MONTH && imp != null) {
+                val impBy = imp.keys.zip(imp.values.toList()).toMap()
+                val days = byKey.filter { (k, v) -> v > 0f }.map { it.first }
+                val off = days.count { (impBy[it] ?: 0f) < 0.05f }
+                Tiles.add(extra, "Off-grid days", "$off of ${days.size}", Tint.VIOLET, R.drawable.ic_moon, "no grid power at all", keepBarSpace = false)
+            } else total(Role.EXPORT)?.takeIf { it > 0.1f }?.let {
+                Tiles.add(extra, "Sent to the grid", "${fmt(it)} kWh", Tint.VIOLET, R.drawable.ic_grid, keepBarSpace = false)
+            }
+            extra.visibility = if (extra.childCount > 0) View.VISIBLE else View.GONE
         }
     }
 
@@ -236,13 +270,12 @@ class HistoryPage(private val activity: AppCompatActivity, private val root: Vie
                 isChecked = s.label !in hidden
                 isChipIconVisible = true
                 isCheckedIconVisible = false
+                // Shown lines get their own tint (gold solar, blue home…); hidden ones are just outlined.
+                val tint = when (s.role) { Role.SOLAR -> Tint.SOLAR; Role.HOME -> Tint.HOME; Role.GRID, Role.IMPORT -> Tint.GRID
+                    Role.EXPORT -> Tint.VIOLET; Role.BATTERY, Role.CHARGE, Role.SOC -> Tint.BATT; Role.DISCHARGE -> Tint.BATT_OUT; else -> Tint.PRIMARY }
                 chipBackgroundColor = ColorStateList(
                     arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                    intArrayOf(
-                        MaterialColors.getColor(this, com.google.android.material.R.attr.colorSecondaryContainer),
-                        android.graphics.Color.TRANSPARENT
-                    )
-                )
+                    intArrayOf(tint.bg(legend), android.graphics.Color.TRANSPARENT))
                 chipStrokeColor = ColorStateList.valueOf(
                     MaterialColors.getColor(this, com.google.android.material.R.attr.colorOutlineVariant))
                 contentDescription = "${Energy.title(s)} line"
@@ -254,8 +287,7 @@ class HistoryPage(private val activity: AppCompatActivity, private val root: Vie
                         setSize((8 * dp).toInt(), (8 * dp).toInt())
                     }
                     chipStrokeWidth = if (on) 0f else dp
-                    setTextColor(MaterialColors.getColor(this, if (on) com.google.android.material.R.attr.colorOnSurface
-                        else com.google.android.material.R.attr.colorOnSurfaceVariant))
+                    setTextColor(if (on) tint.ink(legend) else MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant))
                     paintFlags = if (on) paintFlags and android.graphics.Paint.STRIKE_THRU_TEXT_FLAG.inv()
                         else paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG
                     androidx.core.view.ViewCompat.setStateDescription(this, if (on) "shown" else "hidden")

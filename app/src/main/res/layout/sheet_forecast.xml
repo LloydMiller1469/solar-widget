@@ -13,51 +13,59 @@
         <com.google.android.material.bottomsheet.BottomSheetDragHandleView
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
-        <LinearLayout
+        <!-- A warm header with a sun glow: tomorrow's (or today's) total -->
+        <FrameLayout
+            android:id="@+id/fcsHero"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="4dp">
-            <FrameLayout
-                android:layout_width="52dp"
-                android:layout_height="52dp"
-                android:background="@drawable/circle"
-                android:backgroundTint="?attr/colorTertiaryContainer">
-                <ImageView
-                    android:layout_width="26dp"
-                    android:layout_height="26dp"
-                    android:layout_gravity="center"
-                    android:src="@drawable/ic_sun"
-                    app:tint="?attr/colorOnTertiaryContainer"
-                    android:importantForAccessibility="no" />
-            </FrameLayout>
+            android:background="@drawable/forecast_hero">
+            <View
+                android:layout_width="170dp"
+                android:layout_height="170dp"
+                android:layout_gravity="top|end"
+                android:layout_marginTop="-60dp"
+                android:layout_marginEnd="-50dp"
+                android:background="@drawable/sun_glow"
+                android:importantForAccessibility="no" />
             <LinearLayout
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="14dp"
-                android:orientation="vertical">
-                <TextView
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="16dp">
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:drawablePadding="6dp"
+                        android:gravity="center_vertical"
+                        android:text="Solar forecast"
+                        android:textAppearance="?attr/textAppearanceBodyMedium"
+                        android:textColor="@color/forecast_hero_ink"
+                        app:drawableStartCompat="@drawable/ic_sun"
+                        app:drawableTint="@color/chart_solar" />
+                    <TextView
+                        android:id="@+id/fcsTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:textAppearance="?attr/textAppearanceHeadlineSmall"
+                        android:textColor="@color/forecast_hero_ink" />
+                </LinearLayout>
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/fcsClose"
+                    style="@style/Widget.Material3.Button.IconButton"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Solar forecast"
-                    android:textAppearance="?attr/textAppearanceBodyMedium"
-                    android:textColor="?attr/colorOnSurfaceVariant" />
-                <TextView
-                    android:id="@+id/fcsTitle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:textAppearance="?attr/textAppearanceHeadlineSmall" />
+                    android:contentDescription="Close"
+                    app:icon="@drawable/ic_close"
+                    app:iconTint="@color/forecast_hero_ink" />
             </LinearLayout>
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/fcsClose"
-                style="@style/Widget.Material3.Button.IconButton.Filled.Tonal"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:contentDescription="Close"
-                app:icon="@drawable/ic_close" />
-        </LinearLayout>
+        </FrameLayout>
         <!-- One card per day; scrolls sideways when the forecast covers more than four days -->
         <HorizontalScrollView
             android:layout_width="match_parent"

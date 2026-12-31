@@ -114,6 +114,19 @@ object Keys {
         return key
     }
 
+    /** A fuller label for one bar, for "Best day": "Sat 12 Dec", "March 2026", "2025". */
+    fun longLabel(period: Period, key: String): String {
+        ymd.find(key)?.let { m ->
+            val d = runCatching { java.time.LocalDate.of(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt()) }.getOrNull()
+            if (d != null) return if (period == Period.MONTH) d.format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault()))
+                else d.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
+        }
+        ym.find(key)?.let { m -> if (period != Period.TOTAL) return java.time.Month.of(m.groupValues[2].toInt().coerceIn(1, 12))
+            .getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault()) + " " + m.groupValues[1] }
+        y.find(key)?.let { m -> return m.groupValues[1] }
+        return barLabel(period, key)
+    }
+
     private fun monthName(m: Int) =
         java.time.Month.of(m.coerceIn(1, 12)).getDisplayName(java.time.format.TextStyle.SHORT, Locale.getDefault())
 }

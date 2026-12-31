@@ -19,7 +19,7 @@ object Backup {
         "alertLow", "alertLowLevel", "alertGridOff", "alertGridBack", "alertOffline", "alertSummary", "outageCountdown",
         "battManual", "battReserve",
         "fcEnabled", "fcSource", "fcLat", "fcLon", "fcPlace", "fcKwp", "fcFacing", "fcTilt", "solcastSite", "fcHintDismissed",
-        "compareYesterday", "hiddenSeries", "homeOrder", "homeHidden", "liveCompact", "checklistHidden"
+        "compareYesterday", "widgetTintStatus", "hiddenSeries", "homeOrder", "homeHidden", "liveCompact", "checklistHidden"
     )
 
     private fun main(c: Context) = c.applicationContext.getSharedPreferences("solarwidget", Context.MODE_PRIVATE)

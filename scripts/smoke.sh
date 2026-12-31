@@ -168,6 +168,14 @@ adb shell input swipe $((W / 5)) $((H * 2 / 10)) $((W * 4 / 5)) $((H * 2 / 10)) 
 sleep 3
 crashed "history swipe" && FAIL=1
 shot HistorySwiped
+tapText "Month" && sleep 4 && { crashed "history month" && FAIL=1; shot HistoryMonth; adb shell input swipe $((W / 2)) $((H * 7 / 10)) $((W / 2)) $((H * 3 / 10)) 400; sleep 1; shot HistoryMonthLower; }
+
+# 4b. The battery panel (tap Battery in Live)
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/.MainActivity --ez smokeTest true --es open battery
+sleep 5
+crashed "battery panel" && FAIL=1
+shot BatteryPanel
 
 # 5. App shortcut to the forecast panel
 adb shell am force-stop $PKG

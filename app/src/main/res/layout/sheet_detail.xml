@@ -61,6 +61,15 @@
                 app:icon="@drawable/ic_close" />
         </LinearLayout>
 
+        <!-- Battery: the same card as on Home -->
+        <include
+            android:id="@+id/detBatteryCard"
+            layout="@layout/card_battery"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:visibility="gone" />
+
         <TextView
             android:id="@+id/detSub"
             android:layout_width="match_parent"

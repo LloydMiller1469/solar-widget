@@ -20,6 +20,64 @@
             android:layout_marginBottom="12dp"
             android:textAppearance="?attr/textAppearanceHeadlineMedium" />
 
+        <!-- Your system at a glance: plant, battery and panels, and whether readings are coming in -->
+        <LinearLayout
+            android:id="@+id/setStatusCard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:background="@drawable/status_card_bg"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="14dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="12dp">
+            <ImageView
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/circle"
+                android:backgroundTint="@color/tint_solar"
+                android:importantForAccessibility="no"
+                android:padding="9dp"
+                android:src="@drawable/ic_sun"
+                app:tint="@color/chart_solar" />
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+                <TextView
+                    android:id="@+id/setStatusName"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textAppearance="?attr/textAppearanceTitleMedium"
+                    android:textColor="@color/status_card_ink" />
+                <TextView
+                    android:id="@+id/setStatusSub"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textAppearance="?attr/textAppearanceBodySmall"
+                    android:textColor="@color/status_card_ink"
+                    android:alpha="0.8" />
+            </LinearLayout>
+            <TextView
+                android:id="@+id/setStatusChip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/rounded_20"
+                android:backgroundTint="#B3FFFFFF"
+                android:paddingStart="9dp"
+                android:paddingTop="3dp"
+                android:paddingEnd="9dp"
+                android:paddingBottom="3dp"
+                android:textColor="@color/ink_batt"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
         <!-- System: tap the row to open or close it -->
         <LinearLayout
             android:id="@+id/secSystem"
@@ -36,14 +94,14 @@
                 android:layout_width="40dp"
                 android:layout_height="40dp"
                 android:background="@drawable/circle"
-                android:backgroundTint="?attr/colorSecondaryContainer">
+                android:backgroundTint="?attr/colorPrimaryContainer">
                 <ImageView
                     android:layout_width="22dp"
                     android:layout_height="22dp"
                     android:layout_gravity="center"
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_cog"
-                    app:tint="?attr/colorOnSecondaryContainer" />
+                    app:tint="?attr/colorOnPrimaryContainer" />
             </FrameLayout>
             <LinearLayout
                 android:layout_width="0dp"
@@ -151,14 +209,14 @@
                 android:layout_width="40dp"
                 android:layout_height="40dp"
                 android:background="@drawable/circle"
-                android:backgroundTint="?attr/colorSecondaryContainer">
+                android:backgroundTint="@color/tint_batt">
                 <ImageView
                     android:layout_width="22dp"
                     android:layout_height="22dp"
                     android:layout_gravity="center"
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_battery"
-                    app:tint="?attr/colorOnSecondaryContainer" />
+                    app:tint="@color/chart_battery" />
             </FrameLayout>
             <LinearLayout
                 android:layout_width="0dp"
@@ -294,14 +352,14 @@
                 android:layout_width="40dp"
                 android:layout_height="40dp"
                 android:background="@drawable/circle"
-                android:backgroundTint="?attr/colorSecondaryContainer">
+                android:backgroundTint="@color/tint_solar">
                 <ImageView
                     android:layout_width="22dp"
                     android:layout_height="22dp"
                     android:layout_gravity="center"
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_sun"
-                    app:tint="?attr/colorOnSecondaryContainer" />
+                    app:tint="@color/chart_solar" />
             </FrameLayout>
             <LinearLayout
                 android:layout_width="0dp"
@@ -585,14 +643,14 @@
                 android:layout_width="40dp"
                 android:layout_height="40dp"
                 android:background="@drawable/circle"
-                android:backgroundTint="?attr/colorSecondaryContainer">
+                android:backgroundTint="@color/tint_home">
                 <ImageView
                     android:layout_width="22dp"
                     android:layout_height="22dp"
                     android:layout_gravity="center"
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_home_devices"
-                    app:tint="?attr/colorOnSecondaryContainer" />
+                    app:tint="@color/chart_home" />
             </FrameLayout>
             <LinearLayout
                 android:layout_width="0dp"
@@ -654,14 +712,14 @@
                 android:layout_width="40dp"
                 android:layout_height="40dp"
                 android:background="@drawable/circle"
-                android:backgroundTint="?attr/colorSecondaryContainer">
+                android:backgroundTint="@color/tint_violet">
                 <ImageView
                     android:layout_width="22dp"
                     android:layout_height="22dp"
                     android:layout_gravity="center"
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_palette"
-                    app:tint="?attr/colorOnSecondaryContainer" />
+                    app:tint="@color/ink_violet" />
             </FrameLayout>
             <LinearLayout
                 android:layout_width="0dp"
@@ -741,14 +799,14 @@
                 android:layout_width="40dp"
                 android:layout_height="40dp"
                 android:background="@drawable/circle"
-                android:backgroundTint="?attr/colorSecondaryContainer">
+                android:backgroundTint="@color/tint_teal">
                 <ImageView
                     android:layout_width="22dp"
                     android:layout_height="22dp"
                     android:layout_gravity="center"
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_nav_widgets"
-                    app:tint="?attr/colorOnSecondaryContainer" />
+                    app:tint="@color/ink_teal" />
             </FrameLayout>
             <LinearLayout
                 android:layout_width="0dp"
@@ -942,14 +1000,14 @@
                 android:layout_width="40dp"
                 android:layout_height="40dp"
                 android:background="@drawable/circle"
-                android:backgroundTint="?attr/colorSecondaryContainer">
+                android:backgroundTint="@color/tint_red">
                 <ImageView
                     android:layout_width="22dp"
                     android:layout_height="22dp"
                     android:layout_gravity="center"
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_bell"
-                    app:tint="?attr/colorOnSecondaryContainer" />
+                    app:tint="@color/ink_red" />
             </FrameLayout>
             <LinearLayout
                 android:layout_width="0dp"
@@ -1327,14 +1385,14 @@
                 android:layout_width="40dp"
                 android:layout_height="40dp"
                 android:background="@drawable/circle"
-                android:backgroundTint="?attr/colorSecondaryContainer">
+                android:backgroundTint="@color/tint_teal">
                 <ImageView
                     android:layout_width="22dp"
                     android:layout_height="22dp"
                     android:layout_gravity="center"
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_watch"
-                    app:tint="?attr/colorOnSecondaryContainer" />
+                    app:tint="@color/ink_teal" />
             </FrameLayout>
             <LinearLayout
                 android:layout_width="0dp"
@@ -1410,14 +1468,14 @@
                 android:layout_width="40dp"
                 android:layout_height="40dp"
                 android:background="@drawable/circle"
-                android:backgroundTint="?attr/colorSecondaryContainer">
+                android:backgroundTint="?attr/colorPrimaryContainer">
                 <ImageView
                     android:layout_width="22dp"
                     android:layout_height="22dp"
                     android:layout_gravity="center"
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_info"
-                    app:tint="?attr/colorOnSecondaryContainer" />
+                    app:tint="?attr/colorOnPrimaryContainer" />
             </FrameLayout>
             <LinearLayout
                 android:layout_width="0dp"

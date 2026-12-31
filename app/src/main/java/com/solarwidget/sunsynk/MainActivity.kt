@@ -159,7 +159,7 @@ class MainActivity : AppCompatActivity() {
             "settings" -> showPage(R.id.navSettings)
             // Screenshots only: the first Google Home device's panels
             "device", "timers", "rules" -> { showPage(R.id.navHome); nav.post {
-                HomeRules.rules(this).firstOrNull()?.let { r ->
+                (if (what == "device") GeyserWidget.device(this) else HomeRules.rules(this).firstOrNull())?.let { r ->
                     when (what) { "device" -> openDeviceDetails(r.id); "timers" -> openTimers(r.id); else -> openDeviceRules(r.id) } } } }
         }
     }
@@ -494,7 +494,7 @@ class MainActivity : AppCompatActivity() {
         v.findViewById<TextView>(R.id.drToday).text = HomeRules.todayText(HomeRules.states(this)[id])?.let { "Today: $it" } ?: "Not on yet today"
 
         /** Fills a chip group with choices; the current value gets its own chip if it isn't one of them. */
-        fun choices(groupId: Int, options: List<Pair<String, Int>>, current: Int, label: (Int) -> String, pick: (Int) -> Unit) {
+        fun choices(groupId: Int, options: List<Pair<String, Int>>, current: Int, label: (Int) -> String, tint: Tint = Tint.PRIMARY, pick: (Int) -> Unit) {
             val g = v.findViewById<com.google.android.material.chip.ChipGroup>(groupId)
             val all = if (options.any { it.second == current }) options else (options + (label(current) to current)).sortedBy { it.second.let { x -> if (x == 0) Int.MAX_VALUE else x } }
             for ((text, value) in all) {
@@ -502,6 +502,13 @@ class MainActivity : AppCompatActivity() {
                     setChipDrawable(com.google.android.material.chip.ChipDrawable.createFromAttributes(
                         this@MainActivity, null, 0, com.google.android.material.R.style.Widget_Material3_Chip_Filter))
                     this.id = View.generateViewId(); this.text = text; isCheckable = true; isCheckedIconVisible = true
+                    // The chosen option is filled in its section's colour.
+                    val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+                    chipBackgroundColor = ColorStateList(states, intArrayOf(tint.bg(g), android.graphics.Color.TRANSPARENT))
+                    chipStrokeColor = ColorStateList(states, intArrayOf(tint.icon(g), MaterialColors.getColor(g, com.google.android.material.R.attr.colorOutline)))
+                    chipStrokeWidth = 1.5f * dp
+                    setTextColor(ColorStateList(states, intArrayOf(tint.ink(g), MaterialColors.getColor(g, com.google.android.material.R.attr.colorOnSurface))))
+                    checkedIconTint = ColorStateList.valueOf(tint.ink(g))
                     isChecked = value == current
                     setOnClickListener { if (isChecked) pick(value) }
                 }
@@ -509,11 +516,11 @@ class MainActivity : AppCompatActivity() {
             }
         }
         val pct = { x: Int -> "$x%" }
-        choices(R.id.drOnBattery, listOf("80%" to 80, "90%" to 90, "100%" to 100), r.onBattery, pct) { r = r.copy(onBattery = it); save() }
-        choices(R.id.drOffBattery, listOf("50%" to 50, "60%" to 60, "70%" to 70), r.offBattery, pct) { r = r.copy(offBattery = it); save() }
+        choices(R.id.drOnBattery, listOf("80%" to 80, "90%" to 90, "100%" to 100), r.onBattery, pct, Tint.BATT) { r = r.copy(onBattery = it); save() }
+        choices(R.id.drOffBattery, listOf("50%" to 50, "60%" to 60, "70%" to 70), r.offBattery, pct, Tint.BATT_OUT) { r = r.copy(offBattery = it); save() }
         val hrs = { m: Int -> if (m == 0) "No limit" else if (m % 60 == 0) "${m / 60} h" else "%.1f h".format(m / 60f) }
-        choices(R.id.drMax, listOf("2 h" to 120, "3 h" to 180, "4 h" to 240, "No limit" to 0), r.maxMinutes, hrs) { r = r.copy(maxMinutes = it); save() }
-        choices(R.id.drBackupMin, listOf("1 h" to 60, "2 h" to 120, "3 h" to 180), r.backupMinutes, hrs) { r = r.copy(backupMinutes = it); save() }
+        choices(R.id.drMax, listOf("2 h" to 120, "3 h" to 180, "4 h" to 240, "No limit" to 0), r.maxMinutes, hrs, Tint.BATT_OUT) { r = r.copy(maxMinutes = it); save() }
+        choices(R.id.drBackupMin, listOf("1 h" to 60, "2 h" to 120, "3 h" to 180), r.backupMinutes, hrs, Tint.HOME) { r = r.copy(backupMinutes = it); save() }
         val kw = { w: Int -> if (w % 1000 == 0) "${w / 1000} kW" else "%.1f kW".format(w / 1000f) }
         val powers = if (r.isGeyser) listOf("2 kW" to 2000, "3 kW" to 3000, "4 kW" to 4000)
             else listOf("0.5 kW" to 500, "1 kW" to 1000, "2 kW" to 2000, "3 kW" to 3000)
@@ -522,7 +529,7 @@ class MainActivity : AppCompatActivity() {
         fun noteText() { note.text = if (measuredW > 0) "Measured at ${DeviceTracks.kw(measuredW)}, so it turns on with that much spare solar. " +
             "Your choice is used until it's measured." else "Turns on with ${kw(r.powerW)} of spare solar" }
         noteText()
-        choices(R.id.drPower, powers, r.powerW, kw) { r = r.copy(onSpareW = it); noteText(); save() }
+        choices(R.id.drPower, powers, r.powerW, kw, Tint.GEYSER) { r = r.copy(onSpareW = it); noteText(); save() }
         v.findViewById<TextView>(R.id.drPowerTitle).text = if (r.isGeyser) "Geyser" else "Device"
         v.findViewById<TextView>(R.id.drPowerLabel).text = if (r.isGeyser) "Element" else "Power"
 
@@ -574,6 +581,7 @@ class MainActivity : AppCompatActivity() {
     /** The "Your home" card on Home: every shared device with an on/off switch, and what it's doing. */
     private fun renderHomeDevices() {
         val card = findViewById<View>(R.id.homeDevicesCard) ?: return
+        GeyserWidget.updateAll(this)
         val list = findViewById<LinearLayout>(R.id.homeDevicesList)
         val rules = if (GoogleHome.supported() && ghConnected && !CrashLog.homeCrashed(this)) HomeRules.rules(this) else emptyList()
         card.visibility = if (rules.isEmpty()) View.GONE else View.VISIBLE
@@ -738,10 +746,15 @@ class MainActivity : AppCompatActivity() {
 
         // Figures.
         val word = if (reported) "measured" else "estimated"
-        fun tile(tileId: Int, label: String, value: String, sub: String, color: Int? = null) {
+        // Tinted tiles: heating in geyser orange, energy in blue, solar in gold, the element in the theme colour.
+        val tileTints = mapOf(R.id.ddTile1 to (if (r.isGeyser) Tint.GEYSER else Tint.HOME), R.id.ddTile2 to Tint.HOME,
+            R.id.ddTile3 to Tint.SOLAR, R.id.ddTile4 to Tint.PRIMARY)
+        fun tile(tileId: Int, label: String, value: String, sub: String, @Suppress("UNUSED_PARAMETER") color: Int? = null) {
             val tl = v.findViewById<View>(tileId)
+            val tint = tileTints.getValue(tileId)
+            tl.backgroundTintList = ColorStateList.valueOf(tint.bg(v))
             tl.findViewById<TextView>(R.id.stLabel).text = label
-            tl.findViewById<TextView>(R.id.stValue).apply { text = value; color?.let { setTextColor(it) } }
+            tl.findViewById<TextView>(R.id.stValue).apply { text = value; setTextColor(tint.ink(v)) }
             tl.findViewById<TextView>(R.id.stSub).text = sub
         }
         val onMin = t?.onMin ?: 0.0
@@ -796,8 +809,22 @@ class MainActivity : AppCompatActivity() {
                 ((if (r.isGeyser) s?.heatMin else s?.onMin) ?: 0).toDouble(), (s?.wh ?: 0).toDouble(), (s?.solarWh ?: 0).toDouble(),
                 s != null || (firstTracked in 0..i))
         }
-        v.findViewById<DeviceWeekView>(R.id.ddWeek).set(days, getColor(R.color.chart_solar), getColor(R.color.chart_grid),
-            if (r.isGeyser) "Heated" else "On for")
+        val readout = v.findViewById<TextView>(R.id.ddWeekReadout)
+        val readoutHint = readout.text
+        v.findViewById<DeviceWeekView>(R.id.ddWeek).apply {
+            set(days, getColor(R.color.chart_solar), getColor(R.color.chart_grid), if (r.isGeyser) "Heated" else "On for")
+            onReadout = { text ->
+                if (text == null) {
+                    readout.text = readoutHint; readout.background = null
+                    readout.setTextColor(MaterialColors.getColor(readout, com.google.android.material.R.attr.colorOnSurfaceVariant))
+                } else {
+                    readout.text = text
+                    readout.background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(MaterialColors.getColor(readout, com.google.android.material.R.attr.colorInverseSurface)); cornerRadius = 12 * dp }
+                    readout.setTextColor(MaterialColors.getColor(readout, com.google.android.material.R.attr.colorInverseOnSurface))
+                }
+            }
+        }
         legend(v.findViewById(R.id.ddWeekLegend), listOf(getColor(R.color.chart_solar) to "Solar", getColor(R.color.chart_grid) to "Battery or grid"))
         val totalMin = days.sumOf { it.minutes }
         val totalWh = week.sumOf { it.second?.wh ?: 0 }
@@ -850,13 +877,22 @@ class MainActivity : AppCompatActivity() {
                     background = androidx.core.content.ContextCompat.getDrawable(context, android.util.TypedValue().also {
                         theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true) }.resourceId)
                 }
+                // A sun for morning timers, a moon for evening ones.
+                val morning = tm.onMin in 4 * 60 until 15 * 60
+                row.addView(Tiles.icon(this, if (morning) Tint.SOLAR else Tint.VIOLET, if (morning) R.drawable.ic_sun else R.drawable.ic_moon, 36, list).apply {
+                    (layoutParams as LinearLayout.LayoutParams).marginEnd = (12 * dp).toInt() })
                 val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                 col.addView(tv(tm.times, com.google.android.material.R.style.TextAppearance_Material3_TitleLarge))
                 col.addView(tv(tm.daysText, com.google.android.material.R.style.TextAppearance_Material3_BodyMedium,
                     com.google.android.material.R.attr.colorOnSurfaceVariant))
                 val sub = when { tm.pausedForOutage -> "Paused: the grid is off"; tm.skipOutage -> "Skips during outages"; else -> null }
-                sub?.let { col.addView(tv(it, com.google.android.material.R.style.TextAppearance_Material3_LabelMedium,
-                    androidx.appcompat.R.attr.colorPrimary, 2)) }
+                sub?.let { col.addView(TextView(this).apply {
+                    text = it
+                    setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_LabelMedium)
+                    setTextColor(getColor(R.color.ink_red))
+                    background = android.graphics.drawable.GradientDrawable().apply { setColor(getColor(R.color.tint_red)); cornerRadius = 10 * dp }
+                    setPadding((8 * dp).toInt(), (2 * dp).toInt(), (8 * dp).toInt(), (2 * dp).toInt())
+                }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = (4 * dp).toInt() }) }
                 row.addView(col, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
                 row.addView(com.google.android.material.materialswitch.MaterialSwitch(this).apply {
                     isChecked = tm.enabled
@@ -1015,8 +1051,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** The battery card's colours, heading and flow for what the battery is doing. */
-    private fun paintBatteryCard(snap: Snapshot?) {
-        val card = findViewById<com.google.android.material.card.MaterialCardView>(R.id.homeBatteryCard)
+    private fun paintBatteryCard(snap: Snapshot?, card: com.google.android.material.card.MaterialCardView = findViewById(R.id.homeBatteryCard)) {
         val idle = 30.0
         val charging = snap != null && snap.charging && kotlin.math.abs(snap.battW) > idle
         val discharging = snap != null && snap.discharging && kotlin.math.abs(snap.battW) > idle
@@ -1031,7 +1066,7 @@ class MainActivity : AppCompatActivity() {
         }
         val fg = getColor(look.fg)
         card.setCardBackgroundColor(getColor(look.bg))
-        findViewById<BatteryBarView>(R.id.homeBattBar).setColors(getColor(look.f1), getColor(look.f2), fg, getColor(R.color.bc_track), charging || discharging)
+        card.findViewById<BatteryBarView>(R.id.homeBattBar).setColors(getColor(look.f1), getColor(look.f2), fg, getColor(R.color.bc_track), charging || discharging)
         val (icon, state) = when {
             gridOff && discharging -> R.drawable.ic_grid to "Grid off · on battery"
             gridOff -> R.drawable.ic_grid to "Grid off"
@@ -1042,10 +1077,10 @@ class MainActivity : AppCompatActivity() {
             snap != null && !snap.soc.isNaN() && snap.soc >= 99 -> R.drawable.ic_battery to "Full"
             else -> R.drawable.ic_battery to "Battery"
         }
-        findViewById<ImageView>(R.id.homeBattIcon).apply { setImageResource(icon); imageTintList = ColorStateList.valueOf(fg) }
-        findViewById<TextView>(R.id.homeBattState).apply { text = state; setTextColor(fg) }
-        val flowIcon = findViewById<ImageView>(R.id.homeBattFlowIcon)
-        val flowText = findViewById<TextView>(R.id.homeBattFlow)
+        card.findViewById<ImageView>(R.id.homeBattIcon).apply { setImageResource(icon); imageTintList = ColorStateList.valueOf(fg) }
+        card.findViewById<TextView>(R.id.homeBattState).apply { text = state; setTextColor(fg) }
+        val flowIcon = card.findViewById<ImageView>(R.id.homeBattFlowIcon)
+        val flowText = card.findViewById<TextView>(R.id.homeBattFlow)
         if (charging || discharging) {
             flowIcon.visibility = View.VISIBLE
             flowIcon.setImageResource(if (charging) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down)
@@ -1054,10 +1089,21 @@ class MainActivity : AppCompatActivity() {
             flowText.contentDescription = (if (charging) "Charging at " else "Supplying ") + flowText.text
         } else { flowIcon.visibility = View.GONE; flowText.text = "" }
         flowText.setTextColor(fg)
-        findViewById<ImageView>(R.id.homeEstimateIcon).imageTintList = ColorStateList.valueOf(fg)
-        findViewById<TextView>(R.id.homeEstimate).setTextColor(fg)
-        findViewById<TextView>(R.id.homeEstimateSub).setTextColor(fg)
+        card.findViewById<ImageView>(R.id.homeEstimateIcon).imageTintList = ColorStateList.valueOf(fg)
+        card.findViewById<TextView>(R.id.homeEstimate).setTextColor(fg)
+        card.findViewById<TextView>(R.id.homeEstimateSub).setTextColor(fg)
         card.contentDescription = "Battery ${snap?.socText ?: ""}, $state"
+    }
+
+    /** The estimate line on a battery card ("25 h left · lasts through the night"). */
+    private fun fillBatteryEstimate(snap: Snapshot, card: View) {
+        val plan = ChargeForecast.plan(prefs, snap)
+        val short = Insights.shortEstimate(snap, prefs.batteryKwh, plan, prefs.batteryReserve)
+        val est = short ?: Insights.cardEstimate(snap, prefs.batteryKwh, plan, prefs.batteryReserve)?.substringBefore(" · ") ?: snap.batteryStatus
+        card.findViewById<TextView>(R.id.homeEstimate).text = est
+        card.findViewById<View>(R.id.homeEstimateRow).visibility = View.VISIBLE
+        val detail = if (short != null) Insights.homeDetail(snap, prefs.batteryKwh, plan, prefs.batteryReserve) else null
+        card.findViewById<TextView>(R.id.homeEstimateSub).apply { text = detail; visibility = if (detail != null) View.VISIBLE else View.GONE }
     }
 
     private val sectionOpen = mutableMapOf<String, Boolean>()
@@ -1420,13 +1466,7 @@ class MainActivity : AppCompatActivity() {
         paintBatteryCard(snap)
         springRing(snap)
         // The estimate ("25 h left", "Full by 13:50"), with a short detail beside it.
-        val plan = ChargeForecast.plan(prefs, snap)
-        val short = Insights.shortEstimate(snap, prefs.batteryKwh, plan, prefs.batteryReserve)
-        val est = short ?: Insights.cardEstimate(snap, prefs.batteryKwh, plan, prefs.batteryReserve)?.substringBefore(" · ") ?: snap.batteryStatus
-        findViewById<TextView>(R.id.homeEstimate).text = est
-        findViewById<View>(R.id.homeEstimateRow).visibility = View.VISIBLE
-        val detail = if (short != null) Insights.homeDetail(snap, prefs.batteryKwh, plan, prefs.batteryReserve) else null
-        findViewById<TextView>(R.id.homeEstimateSub).apply { text = detail; visibility = if (detail != null) View.VISIBLE else View.GONE }
+        fillBatteryEstimate(snap, findViewById(R.id.homeBatteryCard))
     }
 
     /** Today's totals under the flow: solar made, home used, share from the sun. */
@@ -1613,6 +1653,7 @@ class MainActivity : AppCompatActivity() {
         val f = Forecasts.cached(prefs)
         if (f == null) { showPage(R.id.navSettings); return }
         val v = LayoutInflater.from(this).inflate(R.layout.sheet_forecast, null)
+        v.findViewById<View>(R.id.fcsHero).clipToOutline = true
         val dialog = panel(v)
         v.findViewById<View>(R.id.fcsClose).setOnClickListener { dialog.dismiss() }
         val chart = v.findViewById<LineChartView>(R.id.fcsChart).apply { unit = "kW" }
@@ -1652,7 +1693,7 @@ class MainActivity : AppCompatActivity() {
                 if (hasRange) "Shaded: likely range" else null).joinToString(" · ")
             val tiles = v.findViewById<LinearLayout>(R.id.fcsTiles)
             tiles.removeAllViews()
-            f.bestWindow(d)?.let { (a, b) -> stat(tiles, "Best hours", "${hhmm(a)} to ${hhmm(b)}") }
+            f.bestWindow(d)?.let { (a, b) -> Tiles.add(tiles, "Best hours", "${hhmm(a)}–${hhmm(b)}", Tint.SUN, R.drawable.ic_clock, keepBarSpace = false) }
             // Today: when the battery should be full (or how high it gets), from the forecast.
             val snap = prefs.snapshot
             val plan = if (d == today && snap != null) ChargeForecast.plan(prefs, snap) else null
@@ -1664,14 +1705,10 @@ class MainActivity : AppCompatActivity() {
                 else -> null
             }
             if (batteryTile != null) {
-                stat(tiles, batteryTile.first, batteryTile.second)
-                batteryTile.third?.let { sub ->
-                    tiles.getChildAt(tiles.childCount - 1).findViewById<TextView>(R.id.statSub).apply { text = sub; visibility = View.VISIBLE }
-                }
+                Tiles.add(tiles, batteryTile.first, batteryTile.second, Tint.BATT, R.drawable.ic_battery, batteryTile.third, keepBarSpace = false)
             } else f.peak(d)?.let { p ->
                 val at = java.time.Instant.ofEpochMilli(p.t).atZone(java.time.ZoneId.systemDefault()).toLocalTime()
-                stat(tiles, "Peak", "%.1f kW".format(p.kw))
-                (tiles.getChildAt(tiles.childCount - 1).findViewById<TextView>(R.id.statSub)).apply { text = "around ${hhmm(at)}"; visibility = View.VISIBLE }
+                Tiles.add(tiles, "Peak", "%.1f kW".format(p.kw), Tint.SOLAR, R.drawable.ic_bolt, "around ${hhmm(at)}", keepBarSpace = false)
             }
         }
         // Day cards: name and expected kWh; the selected one is highlighted.
@@ -1684,8 +1721,7 @@ class MainActivity : AppCompatActivity() {
             cards.forEachIndexed { i, c ->
                 val on = days[i] == d
                 c.isSelected = on
-                c.setCardBackgroundColor(color(if (on) com.google.android.material.R.attr.colorSecondaryContainer
-                    else com.google.android.material.R.attr.colorSurfaceContainer))
+                c.setCardBackgroundColor(getColor(if (on) R.color.tint_solar else R.color.tint_solar_soft))
                 c.strokeWidth = if (on) (2 * dp).toInt() else 0
             }
             show(d)
@@ -1694,7 +1730,7 @@ class MainActivity : AppCompatActivity() {
             val card = MaterialCardView(this).apply {
                 radius = 16 * dp
                 cardElevation = 0f
-                strokeColor = color(androidx.appcompat.R.attr.colorPrimary)
+                strokeColor = getColor(R.color.chart_solar)
                 isClickable = true; isFocusable = true
                 contentDescription = "${dayName(d)}, %.0f kilowatt hours".format(kwhFor(d))
                 setOnClickListener { select(d) }
@@ -1797,16 +1833,28 @@ class MainActivity : AppCompatActivity() {
         val dialog = panel(v)
         v.findViewById<View>(R.id.detClose).setOnClickListener { dialog.dismiss() }
 
-        val (icon, bgAttr, fgAttr) = when (part) {
-            Part.SOLAR -> Triple(R.drawable.ic_sun, com.google.android.material.R.attr.colorTertiaryContainer, com.google.android.material.R.attr.colorOnTertiaryContainer)
-            Part.BATTERY -> Triple(R.drawable.ic_battery, com.google.android.material.R.attr.colorPrimaryContainer, com.google.android.material.R.attr.colorOnPrimaryContainer)
-            Part.GRID -> Triple(R.drawable.ic_grid, com.google.android.material.R.attr.colorSurfaceContainerHighest, com.google.android.material.R.attr.colorOnSurfaceVariant)
-            Part.HOME -> Triple(R.drawable.ic_home, com.google.android.material.R.attr.colorSecondaryContainer, com.google.android.material.R.attr.colorOnSecondaryContainer)
+        // Each part in its own colour, as on Home.
+        val snapNow = prefs.snapshot
+        val tint = when (part) {
+            Part.SOLAR -> Tint.SOLAR; Part.GRID -> Tint.GRID; Part.HOME -> Tint.HOME
+            Part.BATTERY -> if (snapNow != null && snapNow.discharging && kotlin.math.abs(snapNow.battW) > 50) Tint.BATT_OUT else Tint.BATT
         }
-        v.findViewById<View>(R.id.detIconBg).backgroundTintList = ColorStateList.valueOf(MaterialColors.getColor(v, bgAttr))
+        val icon = when (part) { Part.SOLAR -> R.drawable.ic_sun; Part.BATTERY -> R.drawable.ic_battery; Part.GRID -> R.drawable.ic_grid; Part.HOME -> R.drawable.ic_home }
+        v.findViewById<View>(R.id.detIconBg).backgroundTintList = ColorStateList.valueOf(tint.bg(v))
         v.findViewById<ImageView>(R.id.detIcon).apply {
             setImageResource(icon)
-            imageTintList = ColorStateList.valueOf(MaterialColors.getColor(v, fgAttr))
+            imageTintList = ColorStateList.valueOf(tint.icon(v))
+        }
+        // Battery: the same state-coloured card as on Home.
+        if (part == Part.BATTERY && snapNow != null) {
+            val bc = v.findViewById<com.google.android.material.card.MaterialCardView>(R.id.detBatteryCard)
+            bc.visibility = View.VISIBLE
+            paintBatteryCard(snapNow, bc)
+            bc.findViewById<BatteryBarView>(R.id.homeBattBar).apply {
+                reserve = prefs.batteryReserve; text = snapNow.socText
+                level = if (snapNow.soc.isNaN()) 0f else snapNow.soc.toFloat()
+            }
+            fillBatteryEstimate(snapNow, bc)
         }
         v.findViewById<TextView>(R.id.detTitle).text = part.title
 
@@ -1820,7 +1868,7 @@ class MainActivity : AppCompatActivity() {
             Part.SOLAR -> value.text = s?.let { "${Snapshot.power(it.pvW)} now" } ?: "--"
             Part.BATTERY -> {
                 value.text = s?.let { "${it.socText} · " + when { it.charging -> "charging"; it.discharging -> "discharging"; else -> "idle" } } ?: "--"
-                showSub(s?.let { Insights.estimate(it, prefs.batteryKwh, ChargeForecast.plan(prefs, it), prefs.batteryReserve)?.let { e -> "$e (${Snapshot.power(it.battW)})" } })
+                // The time left is on the battery card below.
             }
             Part.GRID -> {
                 val up = prefs.gridUp
@@ -1908,8 +1956,9 @@ class MainActivity : AppCompatActivity() {
                 lp.topMargin = (8 * resources.displayMetrics.density).toInt()
                 pair.forEachIndexed { i, r ->
                     val t = LayoutInflater.from(this@MainActivity).inflate(R.layout.item_stat, line, false)
+                    (t as com.google.android.material.card.MaterialCardView).apply { setCardBackgroundColor(tint.bg(v)); radius = 20 * dp }
                     t.findViewById<TextView>(R.id.statLabel).text = r.label
-                    t.findViewById<TextView>(R.id.statValue).text = r.value
+                    t.findViewById<TextView>(R.id.statValue).apply { text = r.value; setTextColor(tint.ink(v)); setTypeface(typeface, android.graphics.Typeface.BOLD) }
                     if (r.sub.isNotBlank()) t.findViewById<TextView>(R.id.statSub).apply { text = r.sub; visibility = View.VISIBLE }
                     val tl = t.layoutParams as LinearLayout.LayoutParams
                     if (i > 0) tl.marginStart = (8 * resources.displayMetrics.density).toInt()
@@ -1938,7 +1987,7 @@ class MainActivity : AppCompatActivity() {
                     chart.percent = true
                     // Same as History: a dashed estimate for the rest of today and a line at the cut-off level.
                     val (lines, est) = ChargeForecast.batteryLines(prefs, xs, ys,
-                        MaterialColors.getColor(chart, androidx.appcompat.R.attr.colorPrimary),
+                        getColor(R.color.chart_battery),
                         MaterialColors.getColor(chart, com.google.android.material.R.attr.colorOutline))
                     chart.setLines(lines, 0f to 100f)
                     v.findViewById<TextView>(R.id.detChartNote).apply {
@@ -2145,6 +2194,10 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.widgetsTint).apply {
+            isChecked = prefs.widgetTintStatus
+            setOnCheckedChangeListener { _, on -> prefs.widgetTintStatus = on; Widgets.updateAll(this@MainActivity); renderWidgetPreviews() }
+        }
         for ((kind, name, desc) in items) {
             val v = LayoutInflater.from(this).inflate(R.layout.item_widget, list, false)
             v.findViewById<TextView>(R.id.wName).text = name
@@ -2159,6 +2212,17 @@ class MainActivity : AppCompatActivity() {
             }
             list.addView(v)
         }
+        // The geyser widget, offered once Google Home is connected.
+        list.addView(LayoutInflater.from(this).inflate(R.layout.item_widget, list, false).apply {
+            tag = "geyser"
+            findViewById<TextView>(R.id.wName).text = "Geyser"
+            findViewById<TextView>(R.id.wDesc).apply { text = "2 × 2 · Google Home"
+                backgroundTintList = ColorStateList.valueOf(getColor(R.color.tint_geyser)); setTextColor(getColor(R.color.ink_geyser)) }
+            findViewById<MaterialButton>(R.id.wAdd).setOnClickListener {
+                if (manager.isRequestPinAppWidgetSupported) manager.requestPinAppWidget(ComponentName(this@MainActivity, GeyserWidget::class.java), null, null)
+                else Toast.makeText(this@MainActivity, "Long-press your home screen, then Widgets → Solar Glance", Toast.LENGTH_LONG).show()
+            }
+        })
         renderWidgetPreviews()
     }
 
@@ -2190,6 +2254,19 @@ class MainActivity : AppCompatActivity() {
         ).apply { cornerRadius = 18 * d }
         for (i in 0 until list.childCount) {
             val card = list.getChildAt(i)
+            if (card.tag == "geyser") {
+                val show = GoogleHome.available && ghConnected && HomeRules.rules(this).isNotEmpty()
+                card.visibility = if (show) View.VISIBLE else View.GONE
+                if (!show) continue
+                val area = card.findViewById<android.widget.FrameLayout>(R.id.wPreview)
+                area.removeAllViews()
+                area.background = wall.constantState?.newDrawable()?.mutate()
+                val holder = android.widget.FrameLayout(this)
+                runCatching { holder.addView(GeyserWidget.build(this).apply(applicationContext, holder)) }
+                holder.addView(View(this).apply { isClickable = true }, android.widget.FrameLayout.LayoutParams(-1, -1))
+                area.addView(holder, android.widget.FrameLayout.LayoutParams((150 * d).toInt(), (130 * d).toInt(), android.view.Gravity.CENTER))
+                continue
+            }
             val kind = card.tag as? WidgetKind ?: continue
             // Say which ones are already on the home screen.
             val placed = runCatching { manager.getAppWidgetIds(ComponentName(this, kind.provider)).size }.getOrDefault(0)
@@ -2489,6 +2566,12 @@ class MainActivity : AppCompatActivity() {
                 val key = order[pos]
                 val (title, sub) = homeCards.getValue(key)
                 h.view.findViewById<TextView>(R.id.hcTitle).text = title
+                val (icn, tint) = when (key) {
+                    "battery" -> R.drawable.ic_battery to Tint.BATT; "devices" -> R.drawable.ic_home to Tint.HOME
+                    "live" -> R.drawable.ic_bolt to Tint.BATT; "totals" -> R.drawable.ic_sun to Tint.SUN
+                    "today" -> R.drawable.ic_nav_history to Tint.PRIMARY; else -> R.drawable.ic_sun to Tint.SOLAR
+                }
+                h.view.findViewById<ImageView>(R.id.hcIcon).apply { setImageResource(icn); Tiles.paint(this, tint) }
                 h.view.findViewById<TextView>(R.id.hcSub).text = sub
                 val sw = h.view.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.hcShow)
                 sw.setOnCheckedChangeListener(null)
@@ -2905,6 +2988,20 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderSummaries() {
         fun sum(key: String, text: String) { (secView(key, "Sum") as TextView).text = text }
+        // The system card at the top: plant, battery and panels, and whether readings are arriving.
+        findViewById<View>(R.id.setStatusCard)?.let { card ->
+            card.visibility = if (prefs.isSignedIn) View.VISIBLE else View.GONE
+            findViewById<TextView>(R.id.setStatusName).text = prefs.plantName.ifBlank { "My home" }
+            findViewById<TextView>(R.id.setStatusSub).text = listOfNotNull(prefs.server.brand,
+                prefs.batteryKwh.takeIf { it > 0 }?.let { "%.1f kWh battery".format(it) },
+                prefs.fcKwp.takeIf { it > 0 }?.let { "%.1f kWp".format(it) }).joinToString(" · ")
+            val age = prefs.snapshot?.let { System.currentTimeMillis() - it.fetchedAt }
+            findViewById<TextView>(R.id.setStatusChip).apply {
+                val online = age != null && age < 40 * 60_000L
+                text = if (online) "Online" else if (age == null) "No readings yet" else "No new readings"
+                setTextColor(getColor(if (online) R.color.ink_batt else R.color.ink_red))
+            }
+        }
         val every = when (prefs.intervalMinutes) { 60 -> "every hour"; else -> "every ${prefs.intervalMinutes} min" }
         sum("System", if (!prefs.isSignedIn) "Not signed in" else "${prefs.server.brand} · $every")
         val kwh = prefs.batteryKwh

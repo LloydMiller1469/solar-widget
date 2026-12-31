@@ -85,6 +85,7 @@ object Widgets {
         WearSync.push(context)   // keep a paired watch in step with the widgets
         Outage.update(context)   // the countdown while the grid is off
         SolarTile.refresh(context)
+        runCatching { GeyserWidget.updateAll(context) }
         val m = AppWidgetManager.getInstance(context)
         for (kind in WidgetKind.entries) {
             val ids = m.getAppWidgetIds(ComponentName(context, kind.provider))
@@ -122,7 +123,6 @@ object Widgets {
         val kind = if (kind0 == WidgetKind.ADAPTIVE) WidgetKind.RING else kind0
         val prefs = Prefs(context)
         val v = RemoteViews(context.packageName, kind.layout)
-        val t = Tinter(v, Themes.resolve(context, cfg.theme ?: prefs.widgetTheme))
         // A widget set to another system shows that system's readings (without the battery estimate,
         // which is worked out for the app's own system).
         val other = cfg.plantId != 0L && cfg.plantId != prefs.plantId
@@ -133,6 +133,14 @@ object Widgets {
         val stale = snap != null && !prefs.refreshing && System.currentTimeMillis() - readAt > STALE_MS
         val soc = snap?.soc ?: Double.NaN
         val low = prefs.alertLowLevel
+        // Optionally, the background shows what the battery is doing (not for old readings or another system).
+        val status = if (prefs.widgetTintStatus && snap != null && !stale && !other) when {
+            prefs.gridUp == false -> Themes.Status.GRID_OFF
+            snap.discharging && kotlin.math.abs(snap.battW) > 50 -> Themes.Status.ON_BATTERY
+            snap.charging && kotlin.math.abs(snap.battW) > 50 -> Themes.Status.CHARGING
+            else -> null
+        } else null
+        val t = Tinter(v, Themes.withStatus(Themes.resolve(context, cfg.theme ?: prefs.widgetTheme), status))
         val battColor: (Pal) -> Int = { p -> if (stale) p.line else Themes.level(p, soc, low) }
         val valueColor: (Pal) -> Int = { p -> if (stale) p.onSurfaceVariant else p.onSurface }
 

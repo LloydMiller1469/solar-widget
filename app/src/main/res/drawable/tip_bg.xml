@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tips and notes: a soft blue wash -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <corners android:radius="18dp" />
+    <gradient android:angle="0" android:startColor="@color/tip_bg1" android:endColor="@color/tip_bg2" />
+</shape>

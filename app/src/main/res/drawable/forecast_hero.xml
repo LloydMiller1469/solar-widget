@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The forecast panel's header: a warm gold wash -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <corners android:radius="26dp" />
+    <gradient android:angle="315" android:startColor="@color/tint_solar" android:endColor="@color/bc_amber_bg" />
+</shape>

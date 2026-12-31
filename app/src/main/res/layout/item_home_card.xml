@@ -18,11 +18,20 @@
         android:padding="8dp"
         android:src="@drawable/ic_drag"
         app:tint="?attr/colorOnSurfaceVariant" />
+    <!-- The same tinted icon the section has on Home -->
+    <ImageView
+        android:id="@+id/hcIcon"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:layout_marginStart="4dp"
+        android:background="@drawable/circle"
+        android:importantForAccessibility="no"
+        android:padding="8dp" />
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
-        android:layout_marginStart="8dp"
+        android:layout_marginStart="12dp"
         android:orientation="vertical">
         <TextView
             android:id="@+id/hcTitle"
