@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.slider.Slider
@@ -60,7 +61,7 @@ class MainActivity : AppCompatActivity() {
             GoogleHome.register(this); ghRegistered = true
         }
         // Edge to edge on every Android version (15 and later do it anyway), so the sky reaches behind the clock.
-        androidx.activity.enableEdgeToEdge(this)
+        enableEdgeToEdge()
         setContentView(R.layout.activity_main)
         prefs = Prefs(this)
         val restored = Backup.restoreIfNew(this)

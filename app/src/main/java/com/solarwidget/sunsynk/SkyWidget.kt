@@ -78,7 +78,7 @@ class SkyWidget : AppWidgetProvider() {
                 v.setTextViewText(R.id.skyPct, "${snap.soc.toInt()}%")
                 val kw = abs(snap.battW) / 1000f
                 val (state, col) = when {
-                    !p.gridUp -> "Grid off" to (if (dark) 0xFFFFB4AB.toInt() else 0xFFB3261E.toInt())
+                    p.gridUp == false -> "Grid off" to (if (dark) 0xFFFFB4AB.toInt() else 0xFFB3261E.toInt())
                     snap.charging && abs(snap.battW) >= 50 -> "Charging %.1f kW".format(kw) to (if (dark) 0xFF9BE3AE.toInt() else 0xFF2E7D4F.toInt())
                     snap.discharging && abs(snap.battW) >= 50 -> "On battery" to (if (dark) 0xFFFFC46B.toInt() else 0xFFB9780F.toInt())
                     snap.soc >= 99 -> "Full" to (if (dark) 0xFF9BE3AE.toInt() else 0xFF2E7D4F.toInt())
