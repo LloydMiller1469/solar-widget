@@ -43,9 +43,31 @@ class SkyView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
     var scrollFade = 0f
         set(v) { if (v != field) { field = v; invalidate() } }
 
+    /** A shorter sky for large text and short screens. */
+    var compact = false
+        set(v) { field = v; invalidate() }
+    /** For the widget: no times, no fade, the horizon near the bottom edge. */
+    var bare = false
+        set(v) { field = v; rebuild() }
+
+    // Extras on the path
+    /** When the panels really start and stop, as places on the day's path. */
+    var solarTicks: Pair<Float, Float>? = null
+        set(v) { field = v; invalidate() }
+    /** A label on the horizon, such as today's expected kWh. */
+    var pill: String? = null
+        set(v) { field = v; invalidate() }
+    /** By night: where the battery reaches its cut-off, and the label for it. */
+    var battMark: Pair<Float, String>? = null
+        set(v) { field = v; invalidate() }
+    /** By night: the battery lasts past sunrise. */
+    var lastsPast = false
+        set(v) { field = v; invalidate() }
+
     /** The horizon, and how high the sun's path climbs above it (below the status bar). */
-    private val horizon get() = topInset + 138 * d
-    private val peak get() = topInset + 32 * d
+    val horizonDp get() = if (compact) 104f else 138f
+    private val horizon get() = if (bare) height - 8 * d else topInset + horizonDp * d
+    private val peak get() = if (bare) 12 * d else topInset + (if (compact) 22 else 32) * d
 
     private val bg = Paint()
     private val fade = Paint()
@@ -86,7 +108,7 @@ class SkyView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
         return ColorUtils.blendARGB(c0, c1, (o - o0) / (o1 - o0))
     }
     private var skyCols: List<Pair<Float, Int>> = emptyList()
-    private fun skyAt(y: Float) = if (skyCols.isEmpty()) surface else colourAt(skyCols, ((y) / (topInset + fadeFrom)).coerceIn(0f, 1f))
+    private fun skyAt(y: Float) = if (skyCols.isEmpty()) surface else colourAt(skyCols, (y / (if (bare) height.toFloat().coerceAtLeast(1f) else topInset + fadeFrom)).coerceIn(0f, 1f))
 
     /** True when the name and sentence sit on a dark sky (in the light theme they then turn white). */
     val headerOnDark: Boolean get() = state?.let { !darkTheme && (it.night || it.weather == SkyWeather.STORM) } ?: false
@@ -97,7 +119,7 @@ class SkyView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
     private fun rebuild() {
         val s = state ?: return invalidate()
         skyCols = skyStops(s)
-        val bottom = topInset + fadeFrom
+        val bottom = if (bare) height.toFloat().coerceAtLeast(1f) else topInset + fadeFrom
         bg.shader = LinearGradient(0f, 0f, 0f, bottom, skyCols.map { it.second }.toIntArray(), skyCols.map { it.first }.toFloatArray(), Shader.TileMode.CLAMP)
         fade.shader = LinearGradient(0f, bottom, 0f, bottom + 110 * d, ColorUtils.setAlphaComponent(surface, 0), surface, Shader.TileMode.CLAMP)
         invalidate()
@@ -106,8 +128,9 @@ class SkyView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) = rebuild()
 
     // ---------- Drawing ----------
-    private val x0 get() = 26 * d
-    private val x1 get() = width - 26 * d
+    private val x0 get() = (if (bare) 16 else 26) * d
+    /** The path stays phone-width on wide screens, over the left side. */
+    private val x1 get() = minOf(width - x0, x0 + 440 * d)
     private fun arcX(t: Float) = x0 + (x1 - x0) * t
     private fun arcY(t: Float) = horizon - (horizon - peak) * sin(PI * t).toFloat()
 
@@ -210,7 +233,10 @@ class SkyView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
             SkyWeather.CLEAR -> if (!night) cloud(c, drift(3f, .7f), topInset + 118 * d, .5f, Color.WHITE, 180)
         }
 
+        extras(c, s, w)
+
         // Times at each end of the path
+        if (bare) { if (moving && isShown && s.weather != SkyWeather.CLEAR) postInvalidateDelayed(40); return }
         val ink = if (onDark) Color.WHITE else 0xFF3F3415.toInt()
         val keep = 1f - scrollFade
         big.color = ColorUtils.setAlphaComponent(ink, (255 * keep).toInt())
@@ -218,12 +244,63 @@ class SkyView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
         big.textAlign = Paint.Align.LEFT; small.textAlign = Paint.Align.LEFT
         c.drawText(s.left, 18 * d, horizon + 17 * d, big); c.drawText(s.leftWord, 18 * d, horizon + 31 * d, small)
         big.textAlign = Paint.Align.RIGHT; small.textAlign = Paint.Align.RIGHT
-        c.drawText(s.right, w - 18 * d, horizon + 17 * d, big); c.drawText(s.rightWord, w - 18 * d, horizon + 31 * d, small)
+        val rx = x1 + 8 * d
+        c.drawText(s.right, rx, horizon + 17 * d, big); c.drawText(s.rightWord, rx, horizon + 31 * d, small)
 
         // Into the page
-        c.drawRect(0f, topInset + fadeFrom, w, h, fade)
+        if (!bare) c.drawRect(0f, topInset + fadeFrom, w, h, fade)
 
         if (moving && isShown && s.weather != SkyWeather.CLEAR) postInvalidateDelayed(40)
+    }
+
+    private val pillBg = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val pillText = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 12 * sp; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); textAlign = Paint.Align.CENTER }
+
+    private fun pillAt(c: Canvas, cx: Float, cy: Float, text: String, bgCol: Int, fg: Int) {
+        val w = pillText.measureText(text) + 22 * d
+        val x = cx.coerceIn(w / 2 + 6 * d, width - w / 2 - 6 * d)
+        pillBg.color = bgCol
+        c.drawRoundRect(x - w / 2, cy - 12 * d, x + w / 2, cy + 12 * d, 12 * d, 12 * d, pillBg)
+        pillText.color = fg
+        c.drawText(text, x, cy + 4.3f * d, pillText)
+    }
+
+    /** Solar hours and expected kWh by day; the battery's cut-off by night. */
+    private fun extras(c: Canvas, s: SkyState, w: Float) {
+        if (!s.night) {
+            solarTicks?.let { (a, b) ->
+                for (u in floatArrayOf(a, b)) {
+                    val x = arcX(u); val y = arcY(u)
+                    dash.color = 0xFFC9962F.toInt(); dash.alpha = 200
+                    c.drawLine(x, y, x, horizon, dash)
+                    dot.color = Color.WHITE; c.drawCircle(x, y, 5 * d, dot)
+                    stroke.color = 0xFFE7A23A.toInt(); stroke.alpha = 255; stroke.strokeWidth = 2.5f * d; c.drawCircle(x, y, 5 * d, stroke)
+                }
+            }
+            if (!bare) pill?.let { pillAt(c, (x0 + x1) / 2, horizon - 16 * d, it, if (onDark) 0x33FFFFFF else 0xE0FFFFFF.toInt(), if (onDark) Color.WHITE else 0xFF5A4100.toInt()) }
+            return
+        }
+        val amber = 0xFFFFC46B.toInt()
+        battMark?.let { (tm, label) ->
+            // The stretch the battery still covers, dotted in amber, and a battery where it reaches the cut-off.
+            path.reset()
+            val n = 40
+            for (i in 0..n) { val u = s.arc + (tm - s.arc) * i / n; if (i == 0) path.moveTo(arcX(u), arcY(u)) else path.lineTo(arcX(u), arcY(u)) }
+            stroke.color = amber; stroke.alpha = 255; stroke.strokeWidth = 3 * d
+            val pe = stroke.pathEffect; stroke.pathEffect = DashPathEffect(floatArrayOf(1 * d, 6 * d), 0f)
+            c.drawPath(path, stroke); stroke.pathEffect = pe
+            val mx = arcX(tm); val my = arcY(tm)
+            dash.color = amber; dash.alpha = 180
+            c.drawLine(mx, my + 10 * d, mx, horizon, dash)
+            // battery icon
+            dot.color = skyAt(my); c.drawRoundRect(mx - 11 * d, my - 7 * d, mx + 9 * d, my + 7 * d, 3.5f * d, 3.5f * d, dot)
+            stroke.strokeWidth = 2 * d; c.drawRoundRect(mx - 11 * d, my - 7 * d, mx + 9 * d, my + 7 * d, 3.5f * d, 3.5f * d, stroke)
+            dot.color = amber
+            c.drawRoundRect(mx + 9.5f * d, my - 2.5f * d, mx + 12 * d, my + 2.5f * d, 1 * d, 1 * d, dot)
+            c.drawRoundRect(mx - 8 * d, my - 4 * d, mx - 3.5f * d, my + 4 * d, 1.2f * d, 1.2f * d, dot)
+            if (!bare) pillAt(c, mx, my - 24 * d, label, 0xF2FFC46B.toInt(), 0xFF3D2600.toInt())
+        }
+        if (lastsPast && battMark == null && !bare) pillAt(c, x1 - 50 * d, horizon - 16 * d, "Lasts past sunrise", 0xE69BE3AE.toInt(), 0xFF0E3B1E.toInt())
     }
 
     private fun cloud(c: Canvas, x: Float, y: Float, scale: Float, col: Int, alpha: Int) {

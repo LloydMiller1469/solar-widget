@@ -59,6 +59,8 @@ class MainActivity : AppCompatActivity() {
         if (GoogleHome.supported() && (ghPending || (ghConnected && !CrashLog.homeCrashed(this)))) {
             GoogleHome.register(this); ghRegistered = true
         }
+        // Edge to edge on every Android version (15 and later do it anyway), so the sky reaches behind the clock.
+        androidx.activity.enableEdgeToEdge(this)
         setContentView(R.layout.activity_main)
         prefs = Prefs(this)
         val restored = Backup.restoreIfNew(this)
@@ -1386,10 +1388,10 @@ class MainActivity : AppCompatActivity() {
     private var lightIconsNow: Boolean? = null
     private val skyTicker = Runnable { renderSky(); scheduleSky() }
 
-    /** The sun moves slowly: redraw every five minutes while the app is open. */
+    /** Every minute while the app is open: the sun moves and "Updated … ago" ticks on. */
     private fun scheduleSky() {
         nav.removeCallbacks(skyTicker)
-        if (prefs.homeSky) nav.postDelayed(skyTicker, 5 * 60_000L)
+        nav.postDelayed(skyTicker, 60_000L)
     }
 
     private fun setUpSky() {
@@ -1415,37 +1417,139 @@ class MainActivity : AppCompatActivity() {
         if (!intent.getBooleanExtra("smokeTest", false)) null
         else intent.getStringExtra("skyWeather")?.let { runCatching { SkyWeather.valueOf(it) }.getOrNull() } ?: if (Repository.example) SkyWeather.CLEAR else null
 
+    private var checklistOpen = false
+    /** A storm still to come today (or happening now), for the sentence and the chip. */
+    private var skyStorm: Pair<java.time.ZonedDateTime, java.time.ZonedDateTime>? = null
+    private val shadowed = ArrayList<com.google.android.material.card.MaterialCardView>()
+
     private fun renderSky() {
         val sky = findViewById<SkyView>(R.id.homeSky) ?: return
-        val column = findViewById<LinearLayout>(R.id.homeColumn)
+        val space = findViewById<View>(R.id.homeSkySpace)
+        renderFresh()
         if (!prefs.homeSky) {
-            sky.visibility = View.GONE
-            column.setPadding(column.paddingLeft, (16 * dp).toInt(), column.paddingRight, column.paddingBottom)
+            sky.visibility = View.GONE; space.visibility = View.GONE
+            skyStorm = null
             headerInk(false)
+            skyShadows(false)
             updateStatusIcons()
             return
         }
+        val hm = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
+        val now = skyNow()
         sky.darkTheme = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
         sky.surface = MaterialColors.getColor(sky, com.google.android.material.R.attr.colorSurface)
         sky.topInset = findViewById<View>(R.id.rootView).paddingTop
-        sky.state = Sky.state(prefs, skyNow(), skyWeatherOverride())
+        // A shorter sky with large text or on a short (sideways) screen.
+        sky.compact = resources.configuration.fontScale >= 1.2f || resources.configuration.screenHeightDp < 560
+        var st = Sky.state(prefs, now, skyWeatherOverride())
+        val snap = prefs.snapshot
+        val fc = Forecasts.cached(prefs)
+        sky.solarTicks = null; sky.pill = null; sky.battMark = null; sky.lastsPast = false
+        if (!st.night) {
+            // By day: when the panels really start and stop, and today's expected total.
+            fc?.solarHours(now.toLocalDate())?.let { (a, b) ->
+                val ta = st.at(a); val tb = st.at(b)
+                if (ta != null && tb != null) {
+                    sky.solarTicks = ta to tb
+                    val z = now.zone
+                    st = st.copy(left = java.time.Instant.ofEpochMilli(a).atZone(z).format(hm), leftWord = "Solar starts",
+                        right = java.time.Instant.ofEpochMilli(b).atZone(z).format(hm), rightWord = "Solar ends")
+                }
+            }
+            fc?.kwh(now.toLocalDate())?.takeIf { it > 0f }?.let { sky.pill = "%.0f kWh expected ›".format(it) }
+        } else if (snap != null) {
+            // By night: where the battery reaches its cut-off, or that it lasts past sunrise.
+            val end = if (intent.getBooleanExtra("smokeTest", false) && intent.hasExtra("skyBattEnd"))
+                now.toLocalDate().plusDays(if (intent.getFloatExtra("skyBattEnd", 0f) < 12f && now.hour >= 12) 1 else 0)
+                    .atStartOfDay(now.zone).plusMinutes((intent.getFloatExtra("skyBattEnd", 0f) * 60).toLong()).toInstant().toEpochMilli()
+                else Insights.emptyAt(snap, prefs.batteryKwh, prefs.batteryReserve)
+            if (end != null) {
+                val t = st.at(end)
+                if (t != null && t > st.arc) sky.battMark = t to "${prefs.batteryReserve}% at ${java.time.Instant.ofEpochMilli(end).atZone(now.zone).format(hm)}"
+                else if (end > st.endMs) sky.lastsPast = true
+            }
+        }
+        sky.state = st
+        skyStorm = stormWindow(now)
         sky.visibility = View.VISIBLE
         sky.translationY = -sky.topInset - skyScroll * 0.35f
-        // Room for the sun's path above the name.
-        column.setPadding(column.paddingLeft, (176 * dp).toInt(), column.paddingRight, column.paddingBottom)
+        // Room for the sun's path above the name (the column already has 16dp at the top).
+        space.visibility = View.VISIBLE
+        val spaceH = ((sky.horizonDp + 38 - 16) * dp).toInt()
+        if (space.layoutParams.height != spaceH) { space.layoutParams.height = spaceH; space.requestLayout() }
+        space.contentDescription = st.describe() + if (fc != null) " Opens the solar forecast." else ""
         headerInk(sky.headerOnDark)
-        // Fade into the page just below the sentence, wherever it ends up.
+        // Fade into the page just below the sentence (or the storm chip), wherever it ends up.
         val sentence = findViewById<View>(R.id.homeSentence)
         sentence.post {
             sky.topInset = findViewById<View>(R.id.rootView).paddingTop
             sky.translationY = -sky.topInset - skyScroll * 0.35f
-            sky.fadeFrom = sentence.bottom + 24 * dp
+            val chip = findViewById<View>(R.id.homeStormChip)
+            sky.fadeFrom = (if (chip.visibility == View.VISIBLE) chip.bottom else sentence.bottom) + 24 * dp
             val h = (sky.topInset + sky.fadeFrom + 110 * dp).toInt()
             if (sky.layoutParams.height != h) { sky.layoutParams.height = h; sky.requestLayout() }
+            skyShadows(true)
             updateStatusIcons()
         }
         updateStatusIcons()
+    }
+
+    /** The storm window from the weather (or a set one in test screenshots). */
+    private fun stormWindow(now: java.time.ZonedDateTime): Pair<java.time.ZonedDateTime, java.time.ZonedDateTime>? {
+        if (intent.getBooleanExtra("smokeTest", false)) {
+            val w = intent.getStringExtra("skyStorm") ?: return null
+            val (a, b) = w.split("-").map { it.toLong() }
+            val day = now.toLocalDate().atStartOfDay(now.zone)
+            return day.plusHours(a) to day.plusHours(b)
+        }
+        return Sky.stormToday(prefs, now)
+    }
+
+    /** The storm line at the start of the sentence, and the chip under it. */
+    private fun stormText(snap: Snapshot): Pair<String, String>? {
+        val (a, b) = skyStorm ?: return null
+        val hm = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
+        val now = skyNow()
+        val lead = if (!a.isAfter(now)) "Storms around." else "Storms likely from ${a.format(hm)}."
+        val charge = if (!snap.soc.isNaN() && snap.soc < 95) " · worth charging to full" else ""
+        return lead to "Storm risk ${a.format(hm)}–${b.format(hm)}$charge"
+    }
+
+    /** "Updated 09:30 · just now" under the name: green while fresh, amber once it's been a while. */
+    private fun renderFresh() {
+        val v = findViewById<TextView>(R.id.homeFresh) ?: return
+        val snap = prefs.snapshot
+        if (snap == null || snap.fetchedAt <= 0L) { v.visibility = View.GONE; return }
+        val mins = ((System.currentTimeMillis() - snap.fetchedAt) / 60_000L).coerceAtLeast(0)
+        val at = java.time.Instant.ofEpochMilli(snap.fetchedAt).atZone(java.time.ZoneId.systemDefault())
+            .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+        val ago = when { mins < 2 -> "just now"; mins < 60 -> "$mins min ago"; mins < 48 * 60 -> "${mins / 60} h ago"; else -> "${mins / 1440} days ago" }
+        v.text = "Updated $at · $ago"
+        androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(v,
+            ColorStateList.valueOf(if (mins < 20) 0xFF3FB36B.toInt() else 0xFFF2A33A.toInt()))
+        v.visibility = View.VISIBLE
+    }
+
+    /** A soft shadow under the first cards while they sit over the sky; flat otherwise. */
+    private fun skyShadows(on: Boolean) {
+        shadowed.forEach { it.cardElevation = 0f }
+        shadowed.clear()
+        if (!on) return
+        val column = findViewById<LinearLayout>(R.id.homeColumn)
+        val start = column.indexOfChild(findViewById(R.id.homeStormChip)) + 1
+        fun cards(v: View, depth: Int): List<com.google.android.material.card.MaterialCardView> = when {
+            v.visibility != View.VISIBLE -> emptyList()
+            v is com.google.android.material.card.MaterialCardView -> listOf(v)
+            v is ViewGroup && depth > 0 -> (0 until v.childCount).flatMap { cards(v.getChildAt(it), depth - 1) }
+            else -> emptyList()
+        }
+        (start until column.childCount).map { column.getChildAt(it) }.filter { it.visibility == View.VISIBLE }.take(2)
+            .flatMap { cards(it, 3) }.forEach { c ->
+                c.cardElevation = 4 * dp
+                if (Build.VERSION.SDK_INT >= 28) { c.outlineSpotShadowColor = 0x55000000; c.outlineAmbientShadowColor = 0x33000000 }
+                shadowed.add(c)
+            }
     }
 
     /** The name, arrow and sentence in white over a dark sky, or the theme's colours. */
@@ -1456,6 +1560,8 @@ class MainActivity : AppCompatActivity() {
         val ink = if (onDark) android.graphics.Color.WHITE else MaterialColors.getColor(title, com.google.android.material.R.attr.colorOnSurface)
         title.setTextColor(ink)
         findViewById<TextView>(R.id.homeSentence).setTextColor(ink)
+        findViewById<TextView>(R.id.homeFresh).setTextColor(if (onDark) 0xD9FFFFFF.toInt()
+            else MaterialColors.getColor(title, com.google.android.material.R.attr.colorOnSurfaceVariant))
         findViewById<ImageView>(R.id.homeChevron).imageTintList = android.content.res.ColorStateList.valueOf(
             if (onDark) android.graphics.Color.WHITE else MaterialColors.getColor(title, com.google.android.material.R.attr.colorOnSurfaceVariant))
         if (changed) findViewById<View>(R.id.homeSentence).invalidate()
@@ -1506,6 +1612,16 @@ class MainActivity : AppCompatActivity() {
             prefs.checklistHidden = true
             renderChecklist()
             Toast.makeText(this, "You can finish setting up in Settings any time", Toast.LENGTH_SHORT).show()
+        }
+        findViewById<View>(R.id.homeChecklistHead).setOnClickListener {
+            checklistOpen = !checklistOpen
+            findViewById<View>(R.id.homeChecklistBody).visibility = if (checklistOpen) View.VISIBLE else View.GONE
+            findViewById<View>(R.id.homeChecklistChevron).animate().rotation(if (checklistOpen) 180f else 0f)
+                .setDuration(if (Motion.on()) 200L else 0L).start()
+        }
+        // Tapping the sky opens the forecast (or its settings if there isn't one yet).
+        findViewById<View>(R.id.homeSkySpace).setOnClickListener {
+            if (Forecasts.cached(prefs) != null) openForecast() else openSection("Forecast")
         }
         arrangeHome()
         findViewById<View>(R.id.homeUpdateButton).setOnClickListener {
@@ -1570,6 +1686,18 @@ class MainActivity : AppCompatActivity() {
             Insights.sentence(snap, prefs.gridUp, 0xFFFFE08A.toInt(), if (out) 0xFFFFD38A.toInt() else 0xFF9BE3AE.toInt(), 0xFFD9C7FF.toInt())
         else Insights.sentence(snap, prefs.gridUp, getColor(R.color.text_solar),
             if (out) getColor(R.color.text_battery_out) else getColor(R.color.chart_battery), getColor(R.color.chart_grid))
+        // A storm later today leads the sentence, with the window in a chip underneath.
+        val storm = stormText(snap)
+        if (storm != null) {
+            val lead = android.text.SpannableString(storm.first + " ")
+            lead.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, storm.first.length, 0)
+            lead.setSpan(android.text.style.ForegroundColorSpan(if (skyHeaderDark) 0xFFFFE08A.toInt() else getColor(R.color.text_solar)), 0, storm.first.length, 0)
+            sentence.text = android.text.SpannableStringBuilder(lead).append(sentence.text)
+        }
+        findViewById<TextView>(R.id.homeStormChip).apply {
+            visibility = if (storm != null) View.VISIBLE else View.GONE
+            text = storm?.second
+        }
         paintBatteryCard(snap)
         springRing(snap)
         // The estimate ("25 h left", "Full by 13:50"), with a short detail beside it.
@@ -2319,6 +2447,17 @@ class MainActivity : AppCompatActivity() {
             }
             list.addView(v)
         }
+        // The sky widget
+        list.addView(LayoutInflater.from(this).inflate(R.layout.item_widget, list, false).apply {
+            tag = "sky"
+            findViewById<TextView>(R.id.wName).text = "Sky"
+            findViewById<TextView>(R.id.wDesc).apply { text = "4 × 2 · resizable to 2 × 2"
+                backgroundTintList = ColorStateList.valueOf(getColor(R.color.tint_solar)); setTextColor(getColor(R.color.ink_solar)) }
+            findViewById<MaterialButton>(R.id.wAdd).setOnClickListener {
+                if (manager.isRequestPinAppWidgetSupported) manager.requestPinAppWidget(ComponentName(this@MainActivity, SkyWidget::class.java), null, null)
+                else Toast.makeText(this@MainActivity, "Long-press your home screen, then Widgets → Solar Glance", Toast.LENGTH_LONG).show()
+            }
+        })
         // The geyser widget, offered once Google Home is connected.
         list.addView(LayoutInflater.from(this).inflate(R.layout.item_widget, list, false).apply {
             tag = "geyser"
@@ -2361,6 +2500,16 @@ class MainActivity : AppCompatActivity() {
         ).apply { cornerRadius = 18 * d }
         for (i in 0 until list.childCount) {
             val card = list.getChildAt(i)
+            if (card.tag == "sky") {
+                val area = card.findViewById<android.widget.FrameLayout>(R.id.wPreview)
+                area.removeAllViews()
+                area.background = wall.constantState?.newDrawable()?.mutate()
+                val holder = android.widget.FrameLayout(this)
+                runCatching { holder.addView(SkyWidget.build(this, 260, 130).apply(applicationContext, holder)) }
+                holder.addView(View(this).apply { isClickable = true }, android.widget.FrameLayout.LayoutParams(-1, -1))
+                area.addView(holder, android.widget.FrameLayout.LayoutParams((260 * d).toInt(), (130 * d).toInt(), android.view.Gravity.CENTER))
+                continue
+            }
             if (card.tag == "geyser") {
                 val show = GoogleHome.available && ghConnected && HomeRules.rules(this).isNotEmpty()
                 card.visibility = if (show) View.VISIBLE else View.GONE
@@ -2629,7 +2778,10 @@ class MainActivity : AppCompatActivity() {
         homeRows.clear()
         homeSlots.values.forEach { it.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT) }
         order.forEach { homeSlots.getValue(it).visibility = if (it in hidden) View.GONE else View.VISIBLE }
-        var at = column.indexOfChild(findViewById(R.id.homeChecklist)) + 1
+        val checklist = findViewById<View>(R.id.homeChecklist)
+        column.removeView(checklist)
+        var at = column.indexOfChild(findViewById(R.id.homeStormChip)) + 1
+        val firstAt = at
         fun row(): LinearLayout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false }.also { homeRows.add(it) }
         fun weighted(v: View, w: Float, start: Int = 0) = v.apply {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, w).apply { marginStart = start }
@@ -2660,6 +2812,12 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             else -> order.forEach { column.addView(homeSlots.getValue(it), at++) }
+        }
+        // The setup card sits under the first card rather than first on the sky (at the top on big tablets).
+        if (screenW >= 840) column.addView(checklist, firstAt)
+        else {
+            val firstShown = (firstAt until column.childCount).firstOrNull { column.getChildAt(it).visibility == View.VISIBLE } ?: firstAt
+            column.addView(checklist, (firstShown + 1).coerceAtMost(column.childCount))
         }
         val compact = prefs.liveCompact || largeText
         flow.visibility = if (compact) View.GONE else View.VISIBLE
@@ -2814,9 +2972,17 @@ class MainActivity : AppCompatActivity() {
         val done = steps.count { it.done }
         if (prefs.checklistHidden || done == steps.size || !signedIn) { card.visibility = View.GONE; return }
         card.visibility = View.VISIBLE
-        findViewById<TextView>(R.id.homeChecklistCount).text = "$done of ${steps.size} done"
-        findViewById<com.google.android.material.progressindicator.LinearProgressIndicator>(R.id.homeChecklistBar)
+        findViewById<TextView>(R.id.homeChecklistCount).text = "$done/${steps.size}"
+        findViewById<com.google.android.material.progressindicator.CircularProgressIndicator>(R.id.homeChecklistBar)
             .apply { max = steps.size; setProgressCompat(done, false) }
+        // What's left, in a few words: "Battery cut-off, a widget and alerts to go".
+        val short = mapOf("Sign in" to "signing in", "Battery size" to "battery size", "Battery stops at" to "battery cut-off",
+            "Solar forecast" to "solar forecast", "Add a widget" to "a widget", "Alerts" to "alerts")
+        val left = steps.filter { !it.done }.map { short[it.title] ?: it.title.lowercase() }
+        val words = if (left.size > 1) left.dropLast(1).joinToString(", ") + " and " + left.last() else left.firstOrNull().orEmpty()
+        findViewById<TextView>(R.id.homeChecklistLeft).text = words.replaceFirstChar { it.uppercase() } + " to go"
+        findViewById<View>(R.id.homeChecklistHead).contentDescription = "Finish setting up: $done of ${steps.size} done. $words to go."
+        findViewById<View>(R.id.homeChecklistBody).visibility = if (checklistOpen) View.VISIBLE else View.GONE
         val box = findViewById<LinearLayout>(R.id.homeChecklistSteps)
         box.removeAllViews()
         val dp = resources.displayMetrics.density

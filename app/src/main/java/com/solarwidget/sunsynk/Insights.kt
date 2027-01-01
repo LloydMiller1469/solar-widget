@@ -87,6 +87,14 @@ object Insights {
      * The short detail beside the Home battery card's estimate, without the cut-off (the bar shows it):
      * "until about 23:40", "lasts through the night", "with the solar forecast", "about 2 h 20 min to go".
      */
+    /** When the battery reaches [reserve] at the current rate (epoch ms), or null if it isn't draining or won't within two days. */
+    fun emptyAt(s: Snapshot, batteryKwh: Float, reserve: Int, now: Long = System.currentTimeMillis()): Long? {
+        if (s.soc.isNaN() || !s.discharging || abs(s.battW) < 50 || batteryKwh <= 0f) return null
+        val left = batteryKwh * (s.soc - reserve) / 100.0 / (abs(s.battW) / 1000.0) - (now - s.fetchedAt) / 3_600_000.0
+        if (left <= 0 || left > 48) return null
+        return now + (left * 3_600_000).toLong()
+    }
+
     fun homeDetail(s: Snapshot, batteryKwh: Float, plan: ChargePlan? = null, reserve: Int = 0, now: Long = System.currentTimeMillis()): String? {
         if (s.soc.isNaN() || abs(s.battW) < 50 || batteryKwh <= 0f) return null
         if (plan != null) return "with the solar forecast"

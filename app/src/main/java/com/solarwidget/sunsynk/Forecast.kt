@@ -50,6 +50,16 @@ class SolarForecast(val points: List<FcPoint>, val fetchedAt: Long, val source: 
         return if (h == 0f && dateOf(p) != t.toLocalDate()) 24f else h
     }
 
+    /** When the panels really start and stop producing on [d] (epoch ms): the first and last periods above 5% of the peak. */
+    fun solarHours(d: LocalDate): Pair<Long, Long>? {
+        val pts = dayPoints(d); val peak = peak(d) ?: return null
+        val on = pts.indices.filter { pts[it].kw >= maxOf(0.05f, 0.05f * peak.kw) }
+        if (on.isEmpty()) return null
+        val first = on.first()
+        val start = if (first > 0) pts[first - 1].t else pts[first].t - 30 * 60_000L
+        return start to pts[on.last()].t
+    }
+
     fun peak(d: LocalDate): FcPoint? = dayPoints(d).maxByOrNull { it.kw }?.takeIf { it.kw > 0f }
 
     /** The stretch of the day with at least 70% of the peak: the best time for heavy appliances. */

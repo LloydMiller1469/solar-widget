@@ -86,6 +86,7 @@ object Widgets {
         Outage.update(context)   // the countdown while the grid is off
         SolarTile.refresh(context)
         runCatching { GeyserWidget.updateAll(context) }
+        runCatching { SkyWidget.updateAll(context) }
         val m = AppWidgetManager.getInstance(context)
         for (kind in WidgetKind.entries) {
             val ids = m.getAppWidgetIds(ComponentName(context, kind.provider))

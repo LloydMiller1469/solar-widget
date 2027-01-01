@@ -201,6 +201,23 @@ skyshot SkyStorm 16.2 STORM
 skyshot SkySunset 18.8 PARTLY
 skyshot SkyNight 22 CLEAR
 skyshot SkyNightRain 23 RAIN
+# The battery's cut-off on the night arc, and a storm later today
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/.MainActivity --ez smokeTest true --ef skyHour 22 --es skyWeather CLEAR --ef skyBattEnd 4.17
+sleep 4; crashed "sky battery" && FAIL=1; shot SkyNightBattery
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/.MainActivity --ez smokeTest true --ef skyHour 13.5 --es skyWeather CLOUDY --es skyStorm 15-18
+sleep 4; crashed "sky storm" && FAIL=1; shot SkyStormLater
+# The setup card, opened
+adb shell input swipe $X $Y1 $X $((H * 45 / 100)) 500; sleep 1
+tapText "Finish setting up" >/dev/null; sleep 1; shot SetupOpen
+# Sideways
+adb shell settings put system accelerometer_rotation 0
+adb shell settings put system user_rotation 1; sleep 3
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/.MainActivity --ez smokeTest true --ef skyHour 11.5 --es skyWeather PARTLY
+sleep 4; crashed "landscape" && FAIL=1; shot Landscape
+adb shell settings put system user_rotation 0; sleep 2
 adb shell input swipe $X $Y1 $X $((H * 45 / 100)) 500; sleep 1
 shot SkyScrolled
 

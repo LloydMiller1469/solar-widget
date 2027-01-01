@@ -27,8 +27,11 @@ enum class SkyWeather(val words: String) { CLEAR("clear"), PARTLY("partly cloudy
  * sunset to the next sunrise. [left] and [right] are the times at each end of the path.
  */
 data class SkyState(val time: SkyTime, val weather: SkyWeather, val arc: Float,
-                    val left: String, val leftWord: String, val right: String, val rightWord: String) {
+                    val left: String, val leftWord: String, val right: String, val rightWord: String,
+                    val startMs: Long = 0L, val endMs: Long = 0L) {
     val night get() = time == SkyTime.NIGHT
+    /** Where a moment falls along the path (0 to 1), or null if it's off either end. */
+    fun at(ms: Long): Float? = if (endMs <= startMs) null else ((ms - startMs).toFloat() / (endMs - startMs)).takeIf { it in 0f..1f }
     fun describe() = "Sky: ${weather.words}" + if (night) ", night. Sunrise at $right." else ". Sunrise $left, sunset $right."
 }
 
@@ -66,7 +69,8 @@ object Sky {
                 val lastSet = if (now.isBefore(rise)) times(now.toLocalDate().minusDays(1)).second else set
                 val nextRise = if (now.isBefore(rise)) rise else times(now.toLocalDate().plusDays(1)).first
                 val f = (mins(lastSet, now) / mins(lastSet, nextRise)).coerceIn(0f, 1f)
-                SkyState(SkyTime.NIGHT, weather, f, lastSet.format(hm), "Sunset", nextRise.format(hm), "Sunrise")
+                SkyState(SkyTime.NIGHT, weather, f, lastSet.format(hm), "Sunset", nextRise.format(hm), "Sunrise",
+                    lastSet.toInstant().toEpochMilli(), nextRise.toInstant().toEpochMilli())
             }
             else -> {
                 val f = (mins(rise, now) / mins(rise, set)).coerceIn(0f, 1f)
@@ -75,7 +79,8 @@ object Sky {
                     kotlin.math.abs(mins(set, now)) <= 45 -> SkyTime.SUNSET
                     else -> SkyTime.DAY
                 }
-                SkyState(t, weather, f, rise.format(hm), "Sunrise", set.format(hm), "Sunset")
+                SkyState(t, weather, f, rise.format(hm), "Sunrise", set.format(hm), "Sunset",
+                    rise.toInstant().toEpochMilli(), set.toInstant().toEpochMilli())
             }
         }
     }
@@ -93,6 +98,25 @@ object Sky {
         }
         if (best < 0 || gap > 2 * 3600) return null
         return classify(w.optInt(best, 0), c.optInt(best, 0))
+    }
+
+    /** The next thunderstorm still to come today (or happening now), as start and end, from the hourly weather. */
+    fun stormToday(p: Prefs, now: ZonedDateTime = ZonedDateTime.now()): Pair<ZonedDateTime, ZonedDateTime>? {
+        val j = runCatching { JSONObject(p.skyWeather ?: return null) }.getOrNull() ?: return null
+        val t = j.getJSONArray("t"); val w = j.getJSONArray("w")
+        val midnight = now.toLocalDate().plusDays(1).atStartOfDay(now.zone).toEpochSecond()
+        var start = -1L; var end = -1L
+        for (i in 0 until t.length()) {
+            val at = t.getLong(i)
+            if (at + 3600 <= now.toEpochSecond() || at >= midnight) { if (start >= 0) break else continue }
+            val storm = w.optInt(i, 0) >= 95
+            if (storm && start < 0) start = at
+            if (storm) end = at + 3600
+            if (!storm && start >= 0) break
+        }
+        if (start < 0) return null
+        fun z(sec: Long) = Instant.ofEpochSecond(sec).atZone(now.zone)
+        return z(start) to z(end)
     }
 
     /** WMO weather codes: 95+ thunderstorms, 51 to 67 and 80 to 82 rain, 3 and fog overcast. */

@@ -22,6 +22,8 @@
     <string name="sc_forecast_long">Solar forecast</string>
     <string name="widget_adaptive">Solar – resizable</string>
     <string name="desc_adaptive">Changes as you resize it: strip, big battery, ring, energy flow</string>
+    <string name="widget_sky">Solar – sky</string>
+    <string name="desc_sky">The sun\'s path over a small sky, with your battery level, the weather and time left</string>
     <string name="widget_geyser">Solar – geyser</string>
     <string name="desc_geyser">The geyser state by colour, with a button to switch it (needs Google Home)</string>
 </resources>
