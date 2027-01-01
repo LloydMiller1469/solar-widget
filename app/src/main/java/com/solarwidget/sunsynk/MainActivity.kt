@@ -2455,7 +2455,7 @@ class MainActivity : AppCompatActivity() {
         list.addView(LayoutInflater.from(this).inflate(R.layout.item_widget, list, false).apply {
             tag = "sky"
             findViewById<TextView>(R.id.wName).text = "Sky"
-            findViewById<TextView>(R.id.wDesc).apply { text = "4 × 2 · resizable to 2 × 2"
+            findViewById<TextView>(R.id.wDesc).apply { text = "4 × 2 to 2 × 2"
                 backgroundTintList = ColorStateList.valueOf(getColor(R.color.tint_solar)); setTextColor(getColor(R.color.ink_solar)) }
             findViewById<MaterialButton>(R.id.wAdd).setOnClickListener {
                 if (manager.isRequestPinAppWidgetSupported) manager.requestPinAppWidget(ComponentName(this@MainActivity, SkyWidget::class.java), null, null)

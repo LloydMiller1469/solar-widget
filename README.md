@@ -84,6 +84,7 @@ included in either.
 ![Tap solar, battery, grid or home for details](docs/details.png)
 
 **Home screen widgets**
+- **Sky:** the sun's path over a small sky with your battery level, what it's doing, and the forecast by day or the cut-off time by night (4 × 2, resizes down to 2 × 2)
 - **Resizable:** one widget that changes as you resize it: strip (2 × 1), big battery (2 × 2), battery ring (4 × 2) and energy flow (4 × 3)
 - Six fixed styles too: Classic and Battery ring (4 × 2), Energy flow (4 × 3), Big battery (2 × 2), Strip (2 × 1) and Battery dot (1 × 1)
 - **Each widget has its own settings** when you add it (and later from "Widget settings" on Android 12+): which system it shows if your account has more than one, its colours, and what tapping it does (open the app, refresh, or go straight to battery details, History or the solar forecast)
@@ -109,7 +110,9 @@ included in either.
   diagram for a compact one-row version.
 - **The sky behind Home:** the sun's path from sunrise to sunset across the top, with the part of the day already
   gone filled in gold, the sun (or the moon at night) where it is now, and the sky, cloud, rain or storms for your
-  location. The cards slide over it as you scroll. Choose Sky or Plain under Settings › Appearance.
+  location. By day the ends show when your panels really start and stop, with today's expected kWh; by night a
+  battery mark shows when it reaches your cut-off. Storms forecast for later today get a warning. Tap the sky for
+  the forecast. The cards slide over it as you scroll. Choose Sky or Plain under Settings › Appearance.
 - **Battery time estimate:** "Full by 15:35" while charging, or "8 h left · down to 25%" while discharging
   (with more detail in the battery panel). With the solar forecast on, the charging estimate follows the forecast and your usual
   home use for the rest of the day, and tells you if the battery won't be full today
