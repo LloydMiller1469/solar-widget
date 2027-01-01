@@ -277,7 +277,13 @@ class SkyView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
                     stroke.color = 0xFFE7A23A.toInt(); stroke.alpha = 255; stroke.strokeWidth = 2.5f * d; c.drawCircle(x, y, 5 * d, stroke)
                 }
             }
-            if (!bare) pill?.let { pillAt(c, (x0 + x1) / 2, horizon - 16 * d, it, if (onDark) 0x33FFFFFF else 0xE0FFFFFF.toInt(), if (onDark) Color.WHITE else 0xFF5A4100.toInt()) }
+            // The pill fades with the times as you scroll, so it never sits under the name.
+            val k = 1f - scrollFade
+            if (!bare && k > 0f) pill?.let {
+                pillAt(c, (x0 + x1) / 2, horizon - 16 * d, it,
+                    ColorUtils.setAlphaComponent(if (onDark) Color.WHITE else Color.WHITE, ((if (onDark) 0x33 else 0xE0) * k).toInt()),
+                    ColorUtils.setAlphaComponent(if (onDark) Color.WHITE else 0xFF5A4100.toInt(), (255 * k).toInt()))
+            }
             return
         }
         val amber = 0xFFFFC46B.toInt()
@@ -298,7 +304,8 @@ class SkyView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
             dot.color = amber
             c.drawRoundRect(mx + 9.5f * d, my - 2.5f * d, mx + 12 * d, my + 2.5f * d, 1 * d, 1 * d, dot)
             c.drawRoundRect(mx - 8 * d, my - 4 * d, mx - 3.5f * d, my + 4 * d, 1.2f * d, 1.2f * d, dot)
-            if (!bare) pillAt(c, mx, my - 24 * d, label, 0xF2FFC46B.toInt(), 0xFF3D2600.toInt())
+            if (!bare && scrollFade < 1f) pillAt(c, mx, my - 24 * d, label,
+                ColorUtils.setAlphaComponent(0xFFFFC46B.toInt(), (242 * (1f - scrollFade)).toInt()), ColorUtils.setAlphaComponent(0xFF3D2600.toInt(), (255 * (1f - scrollFade)).toInt()))
         }
         if (lastsPast && battMark == null && !bare) pillAt(c, x1 - 50 * d, horizon - 16 * d, "Lasts past sunrise", 0xE69BE3AE.toInt(), 0xFF0E3B1E.toInt())
     }

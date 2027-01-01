@@ -1450,8 +1450,10 @@ class MainActivity : AppCompatActivity() {
         if (!st.night) {
             // By day: when the panels really start and stop, and today's expected total.
             fc?.solarHours(now.toLocalDate())?.let { (a, b) ->
-                val ta = st.at(a); val tb = st.at(b)
-                if (ta != null && tb != null) {
+                // Clamp to the path: the forecast's first period can start just before sunrise.
+                val span = (st.endMs - st.startMs).toFloat()
+                val ta = ((a - st.startMs) / span).coerceIn(0f, 1f); val tb = ((b - st.startMs) / span).coerceIn(0f, 1f)
+                if (span > 0f && tb > ta) {
                     sky.solarTicks = ta to tb
                     val z = now.zone
                     st = st.copy(left = java.time.Instant.ofEpochMilli(a).atZone(z).format(hm), leftWord = "Solar starts",
@@ -1467,7 +1469,8 @@ class MainActivity : AppCompatActivity() {
                 else Insights.emptyAt(snap, prefs.batteryKwh, prefs.batteryReserve)
             if (end != null) {
                 val t = st.at(end)
-                if (t != null && t > st.arc) sky.battMark = t to "${prefs.batteryReserve}% at ${java.time.Instant.ofEpochMilli(end).atZone(now.zone).format(hm)}"
+                val at = java.time.Instant.ofEpochMilli(end).atZone(now.zone).format(hm)
+                if (t != null && t > st.arc) sky.battMark = t to (if (prefs.batteryReserve > 0) "${prefs.batteryReserve}% at $at" else "Empty at $at")
                 else if (end > st.endMs) sky.lastsPast = true
             }
         }
@@ -1573,7 +1576,7 @@ class MainActivity : AppCompatActivity() {
         val sky = findViewById<SkyView>(R.id.homeSky) ?: return
         val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
-        val skyBehind = currentTab == R.id.navHome && sky.visibility == View.VISIBLE && !tabletopOn &&
+        val skyBehind = currentTab == R.id.navHome && sky.visibility == View.VISIBLE && !tabletopOn && !isRail &&
             signIn.visibility != View.VISIBLE && skyScroll * 0.35f < 120 * dp
         val light = if (skyBehind) sky.topIsDark else night
         if (light == lightIconsNow) return

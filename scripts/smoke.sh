@@ -160,7 +160,7 @@ for m in re.finditer(r'<node [^>]*>', xml):
 ")
 if [ -n "$XY" ]; then
   adb shell input tap $XY; sleep 3
-  for i in 1 2; do adb shell input swipe $X $Y1 $X $Y2 500; sleep 2; shot "WidgetsLower$i"; done
+  for i in 1 2 3 4 5 6; do adb shell input swipe $X $Y1 $X $Y2 500; sleep 2; shot "WidgetsLower$i"; done
   crashed "Widgets scroll" && FAIL=1
 fi
 # 4. History: swipe to the day before (compare with yesterday is on in test mode)
